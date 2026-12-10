@@ -26,14 +26,30 @@ body {
   object-position: 72% 50%;
 }
 
-.visually-hidden {
+.site-header {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+  top: clamp(16px, 3vw, 36px);
+  left: clamp(16px, 3vw, 44px);
+  z-index: 1;
+}
+
+/* Soft paper glow so the ink-blue claw and "Fi" stay legible over the blue arches. */
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: -70% -35%;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(251 245 240 / 0.92) 40%, rgb(251 245 240 / 0));
+  pointer-events: none;
+}
+
+.site-header__title {
+  margin: 0;
+  line-height: 0;
+}
+
+.site-header__logo {
+  display: block;
+  width: auto;
+  height: clamp(36px, 4.2vw, 56px);
 }
