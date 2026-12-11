@@ -27,8 +27,9 @@ task("stock-machine", "Stocks every empty bear of a Sponsored machine with test 
       throw new Error(`--amounts needs ${SLOTS} positive numbers, one per bear, for example ${DEFAULT_AMOUNTS}`);
     }
 
-    // On a live test network the encrypted-input tooling has to be started. The local mock already has it.
-    if (!fhevm.isMock) await fhevm.initializeCLIApi();
+    // From the command line the encrypted-input tooling has to be started before anything else uses it, and
+    // even reading `fhevm.isMock` counts as using it. Only the in-process test network is already started.
+    if (hre.network.name !== "hardhat") await fhevm.initializeCLIApi();
 
     const [depositor] = await ethers.getSigners();
     const at = async (name: string) => ethers.getContractAt(name, (await deployments.get(name)).address, depositor);
