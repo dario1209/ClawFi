@@ -1,3 +1,4 @@
+import { ZeroAddress } from "ethers";
 import { DeployFunction } from "hardhat-deploy/types";
 import { HardhatRuntimeEnvironment } from "hardhat/types";
 
@@ -38,10 +39,18 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
     args: [arena.address, prize.address, coin.address, deployer, deployer],
   });
 
-  // Run only on a first deploy, so a redeploy script does not add duplicate machines or set the vault twice.
-  if (arena.newlyDeployed) {
+  // Configure from what is on chain, not from whether the arena was just deployed. If an earlier run stopped
+  // part-way (a dropped connection, an empty wallet), running this again finishes the job without repeating a step.
+  const { read } = hre.deployments;
+  if ((await read("ClawArena", "prizeVault")) === ZeroAddress) {
     await execute("ClawArena", { from: deployer, log: true }, "setPrizeVault", vault.address);
+  }
+  let machines = Number(await read("ClawArena", "machineCount"));
+  if (machines < 1) {
     await execute("ClawArena", { from: deployer, log: true }, "addMachine", PRIZE_TYPE_POT, PENALTY, TIER);
+    machines = 1;
+  }
+  if (machines < 2) {
     await execute(
       "ClawArena",
       { from: deployer, log: true },
