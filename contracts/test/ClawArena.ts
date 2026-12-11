@@ -435,7 +435,7 @@ describe("ClawArena", function () {
       );
     });
 
-    it("does not enable Vault machines until PrizeVault exists", async function () {
+    it("keeps Vault machines out of addMachine: they are added with addVaultMachine", async function () {
       await expect(arena.addMachine(1, PENALTY, TIER)).to.be.revertedWithCustomError(arena, "PrizeTypeNotSupported");
     });
   });

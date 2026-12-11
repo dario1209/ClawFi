@@ -10,6 +10,10 @@ const PENALTY = [0, 0, 0, 20, 40];
 const TIER = [0, 0, 0, 1, 2];
 const PRIZE_TYPE_POT = 0;
 
+// Machine 1 (Sponsored): the same bears, with an entry fee of 10 TCIL (6 decimals) per player per match.
+// Starting value. The depositor is the deployer: ClawFi stocks this machine itself on the test network.
+const SPONSORED_ENTRY_FEE = 10_000_000;
+
 const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deployer } = await hre.getNamedAccounts();
   const { deploy, execute } = hre.deployments;
@@ -22,14 +26,38 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
     args: [registry.address, coin.address, COMMIT_TIMEOUT, DECRYPT_TIMEOUT],
   });
 
-  // Run only on a first deploy, so a redeploy script does not add a duplicate machine.
+  // The prize token: test vault shares (a mock ERC-4626) wrapped as a confidential ERC-7984 token.
+  const asset = await deploy("MockYieldAsset", { from: deployer, log: true });
+  const shares = await deploy("MockVaultShares", { from: deployer, log: true, args: [asset.address] });
+  const prize = await deploy("PrizeShares", { from: deployer, log: true, args: [shares.address] });
+
+  // For the submission the deployer also receives the protocol and rewards-pool shares of the fees.
+  const vault = await deploy("PrizeVault", {
+    from: deployer,
+    log: true,
+    args: [arena.address, prize.address, coin.address, deployer, deployer],
+  });
+
+  // Run only on a first deploy, so a redeploy script does not add duplicate machines or set the vault twice.
   if (arena.newlyDeployed) {
+    await execute("ClawArena", { from: deployer, log: true }, "setPrizeVault", vault.address);
     await execute("ClawArena", { from: deployer, log: true }, "addMachine", PRIZE_TYPE_POT, PENALTY, TIER);
+    await execute(
+      "ClawArena",
+      { from: deployer, log: true },
+      "addVaultMachine",
+      PENALTY,
+      TIER,
+      SPONSORED_ENTRY_FEE,
+      deployer,
+    );
   }
 
   console.log(`AgentRegistry: ${registry.address}`);
-  console.log(`TCIL:      ${coin.address}`);
+  console.log(`TCIL:          ${coin.address}`);
   console.log(`ClawArena:     ${arena.address}`);
+  console.log(`PrizeVault:    ${vault.address}`);
+  console.log(`PrizeShares:   ${prize.address}`);
 };
 
 export default func;

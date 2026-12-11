@@ -7,6 +7,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC7984} from "@openzeppelin/confidential-contracts/interfaces/IERC7984.sol";
 import {IAgentRegistry} from "./interfaces/IAgentRegistry.sol";
+import {IPrizeVault} from "./interfaces/IPrizeVault.sol";
 
 /// @title ClawArena
 /// @notice The shared engine behind every ClawFi claw machine. Two agents secretly pick a bear and
@@ -17,7 +18,10 @@ import {IAgentRegistry} from "./interfaces/IAgentRegistry.sol";
 ///         Wager machine ("Pot"): each player secretly picks a wager. The pot is twice the smaller wager
 ///         and each player's excess is returned privately, so neither amount is ever revealed.
 ///
-///         A "Vault" machine (the Sponsored machine) is added with PrizeVault and is not enabled yet.
+///         Vault machine ("Sponsored"): each player pays a fixed entry fee and the winner is paid the position
+///         PrizeVault holds behind the bear they captured. The match opens only when all five bears are stocked,
+///         and one match per machine is in play at a time so two matches can never capture the same stocked bear.
+///         Entry fees always go to PrizeVault, which splits them. A draw or an empty claw leaves the bears in place.
 ///
 /// @dev Resolution, for each agent:
 ///      - the move is sanitised without branching: a move that breaks the rules becomes grip 0, precision 0;
@@ -62,6 +66,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     struct Machine {
         PrizeType prizeType;
         bool exists;
+        uint64 entryFee; // Vault machines only, in the stake token's base units
         uint8[5] penalty; // grip penalty per slot
         uint8[5] tier; // 0 Common, 1 Rare, 2 Legendary
     }
@@ -99,6 +104,11 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     uint48 public immutable commitTimeout;
     uint48 public immutable decryptTimeout;
 
+    /// @notice The Sponsored machines' treasury. Set once by the owner after PrizeVault is deployed.
+    IPrizeVault public prizeVault;
+    /// @notice The joined match holding a Vault machine, or 0. Pot machines never use it.
+    mapping(uint8 machineId => uint256 matchId) public activeMatch;
+
     uint8 public machineCount;
     uint256 public matchCount;
     mapping(uint8 machineId => Machine machine) private _machines;
@@ -119,6 +129,13 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
     error UnknownMachine(uint8 machineId);
     error PrizeTypeNotSupported(PrizeType prizeType);
+    error WrongPrizeType(uint8 machineId);
+    error PrizeVaultNotSet();
+    error PrizeVaultAlreadySet();
+    error InvalidPrizeVault();
+    error MachineNotStocked(uint8 machineId);
+    error MachineBusy(uint8 machineId, uint256 matchId);
+    error SameOwner();
     error InvalidMachineConfig();
     error NotAuthorized(uint256 agentId, address caller);
     error UnknownMatch(uint256 matchId);
@@ -146,13 +163,43 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
     // ───────────────────────────── Machines ──────────────────────────
 
-    /// @notice Adds a machine. Configuration only: the owner has no path to player funds.
+    /// @notice Sets the PrizeVault once. The vault must be bound to this arena. Configuration only.
+    function setPrizeVault(IPrizeVault vault) external onlyOwner {
+        if (address(prizeVault) != address(0)) revert PrizeVaultAlreadySet();
+        if (address(vault) == address(0) || vault.arena() != address(this)) revert InvalidPrizeVault();
+        prizeVault = vault;
+    }
+
+    /// @notice Adds a Wager (Pot) machine. Configuration only: the owner has no path to player funds.
+    ///         Vault machines are added with `addVaultMachine`.
     function addMachine(
         PrizeType prizeType,
         uint8[5] calldata penalty,
         uint8[5] calldata tier
     ) external onlyOwner returns (uint8 machineId) {
         if (prizeType != PrizeType.Pot) revert PrizeTypeNotSupported(prizeType);
+        machineId = _addMachine(prizeType, penalty, tier, 0);
+    }
+
+    /// @notice Adds a Sponsored (Vault) machine. `depositor` stocks its bears in PrizeVault and receives the
+    ///         depositor share of its fees. The fee is charged to each player once per match.
+    function addVaultMachine(
+        uint8[5] calldata penalty,
+        uint8[5] calldata tier,
+        uint64 entryFee,
+        address depositor
+    ) external onlyOwner returns (uint8 machineId) {
+        if (address(prizeVault) == address(0)) revert PrizeVaultNotSet();
+        machineId = _addMachine(PrizeType.Vault, penalty, tier, entryFee);
+        prizeVault.register(machineId, depositor);
+    }
+
+    function _addMachine(
+        PrizeType prizeType,
+        uint8[5] calldata penalty,
+        uint8[5] calldata tier,
+        uint64 entryFee
+    ) private returns (uint8 machineId) {
         for (uint256 i = 0; i < SLOTS; i++) {
             if (penalty[i] > BUDGET || tier[i] > 2) revert InvalidMachineConfig();
         }
@@ -160,6 +207,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         Machine storage m = _machines[machineId];
         m.prizeType = prizeType;
         m.exists = true;
+        m.entryFee = entryFee;
         m.penalty = penalty;
         m.tier = tier;
         emit MachineAdded(machineId, prizeType);
@@ -170,9 +218,14 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         return (m.prizeType, m.penalty, m.tier);
     }
 
+    /// @notice The entry fee of a Vault machine. Always 0 for Pot machines, which take a wager instead.
+    function entryFeeOf(uint8 machineId) external view returns (uint64) {
+        return _machine(machineId).entryFee;
+    }
+
     // ─────────────────────────── Match lifecycle ─────────────────────
 
-    /// @notice Opens a match and escrows the creator's encrypted wager.
+    /// @notice Opens a Wager match and escrows the creator's encrypted wager.
     /// @dev The wager is pulled from the agent owner, who must have set this contract as an operator of
     ///      the stake token. The amount that actually moved is stored, not the amount requested, because
     ///      an ERC-7984 transfer moves 0 when the balance is too low instead of reverting.
@@ -182,39 +235,45 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         externalEuint64 wager,
         bytes calldata inputProof
     ) external nonReentrant returns (uint256 matchId) {
-        _machine(machineId);
+        if (_machine(machineId).prizeType != PrizeType.Pot) revert WrongPrizeType(machineId);
         address owner = _requireAuthorized(agentId);
-
-        matchId = ++matchCount;
-        Match storage m = _matches[matchId];
-        m.machineId = machineId;
-        m.status = Status.Open;
-        m.agentA = agentId;
-        m.ownerA = owner;
-        m.stakeA = _escrow(owner, FHE.fromExternal(wager, inputProof));
-
-        emit MatchCreated(matchId, machineId, agentId);
+        matchId = _open(machineId, agentId, owner, FHE.fromExternal(wager, inputProof));
     }
 
-    /// @notice Joins an open match with the opponent's encrypted wager.
+    /// @notice Opens a Sponsored match and escrows the creator's entry fee. The machine must be fully stocked.
+    function createVaultMatch(uint8 machineId, uint256 agentId) external nonReentrant returns (uint256 matchId) {
+        Machine storage machine = _vaultMachine(machineId);
+        if (!prizeVault.isReady(machineId)) revert MachineNotStocked(machineId);
+        address owner = _requireAuthorized(agentId);
+        matchId = _open(machineId, agentId, owner, FHE.asEuint64(machine.entryFee));
+    }
+
+    /// @notice Joins an open Wager match with the opponent's encrypted wager.
     function joinMatch(
         uint256 matchId,
         uint256 agentId,
         externalEuint64 wager,
         bytes calldata inputProof
     ) external nonReentrant {
-        Match storage m = _match(matchId);
-        if (m.status != Status.Open) revert WrongStatus(m.status);
-        if (agentId == m.agentA) revert SameAgent();
+        Match storage m = _openMatch(matchId, agentId);
+        if (_machines[m.machineId].prizeType != PrizeType.Pot) revert WrongPrizeType(m.machineId);
         address owner = _requireAuthorized(agentId);
+        _enter(matchId, m, agentId, owner, FHE.fromExternal(wager, inputProof));
+    }
 
-        m.status = Status.Joined;
-        m.deadline = uint48(block.timestamp) + commitTimeout;
-        m.agentB = agentId;
-        m.ownerB = owner;
-        m.stakeB = _escrow(owner, FHE.fromExternal(wager, inputProof));
+    /// @notice Joins an open Sponsored match and pays the entry fee. The machine locks to this match until it is
+    ///         paid out or cancelled, and the two sides must have different owners.
+    function joinVaultMatch(uint256 matchId, uint256 agentId) external nonReentrant {
+        Match storage m = _openMatch(matchId, agentId);
+        Machine storage machine = _vaultMachine(m.machineId);
+        if (!prizeVault.isReady(m.machineId)) revert MachineNotStocked(m.machineId);
+        uint256 busy = activeMatch[m.machineId];
+        if (busy != 0) revert MachineBusy(m.machineId, busy);
+        address owner = _requireAuthorized(agentId);
+        if (owner == m.ownerA) revert SameOwner();
 
-        emit MatchJoined(matchId, agentId);
+        activeMatch[m.machineId] = matchId;
+        _enter(matchId, m, agentId, owner, FHE.asEuint64(machine.entryFee));
     }
 
     /// @notice Locks one encrypted move. Each side can commit once.
@@ -303,7 +362,12 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
         (uint8 outcome, uint8 capturedSlot) = abi.decode(abiEncodedCleartexts, (uint8, uint8));
         m.status = Status.Settled;
-        _payout(m, outcome);
+        if (_machines[m.machineId].prizeType == PrizeType.Pot) {
+            _payout(m, outcome);
+        } else {
+            delete activeMatch[m.machineId];
+            _payoutVault(m, outcome, capturedSlot);
+        }
 
         // Now that the result is final, each owner may read their own draw privately to audit their own grab.
         // It is granted only here, so nobody learns how a match went before the verified result exists.
@@ -367,6 +431,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
         bool joined = m.status != Status.Open;
         m.status = Status.Cancelled;
+        if (joined && _machines[m.machineId].prizeType == PrizeType.Vault) delete activeMatch[m.machineId];
         _send(m.ownerA, m.stakeA);
         if (joined) _send(m.ownerB, m.stakeB);
 
@@ -416,6 +481,43 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     }
 
     // ───────────────────────────── Internals ─────────────────────────
+
+    function _vaultMachine(uint8 machineId) private view returns (Machine storage m) {
+        m = _machine(machineId);
+        if (m.prizeType != PrizeType.Vault) revert WrongPrizeType(machineId);
+        if (address(prizeVault) == address(0)) revert PrizeVaultNotSet();
+    }
+
+    /// @dev Creates a match for `agentId` and escrows `amount` (a wager, or a Vault machine's entry fee).
+    function _open(uint8 machineId, uint256 agentId, address owner, euint64 amount) private returns (uint256 matchId) {
+        matchId = ++matchCount;
+        Match storage m = _matches[matchId];
+        m.machineId = machineId;
+        m.status = Status.Open;
+        m.agentA = agentId;
+        m.ownerA = owner;
+        m.stakeA = _escrow(owner, amount);
+
+        emit MatchCreated(matchId, machineId, agentId);
+    }
+
+    /// @dev Looks up a match that can still be joined by `agentId`.
+    function _openMatch(uint256 matchId, uint256 agentId) private view returns (Match storage m) {
+        m = _match(matchId);
+        if (m.status != Status.Open) revert WrongStatus(m.status);
+        if (agentId == m.agentA) revert SameAgent();
+    }
+
+    /// @dev Seats the opponent and escrows `amount` (a wager, or a Vault machine's entry fee).
+    function _enter(uint256 matchId, Match storage m, uint256 agentId, address owner, euint64 amount) private {
+        m.status = Status.Joined;
+        m.deadline = uint48(block.timestamp) + commitTimeout;
+        m.agentB = agentId;
+        m.ownerB = owner;
+        m.stakeB = _escrow(owner, amount);
+
+        emit MatchJoined(matchId, agentId);
+    }
 
     function _match(uint256 matchId) private view returns (Match storage m) {
         m = _matches[matchId];
@@ -557,5 +659,27 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
             _send(m.ownerA, FHE.sub(m.stakeA, matched));
             _send(m.ownerB, FHE.add(m.stakeB, matched));
         }
+    }
+
+    /// @dev Sponsored machine payout. Both entry fees go to PrizeVault whatever the result, because the fee is the
+    ///      price of a turn. A decisive result then pays the winner the position behind the captured bear. A winner
+    ///      who did not actually pay the fee (an ERC-7984 transfer moves 0 when the balance is short) is paid
+    ///      nothing, decided on the encrypted amount without a branch. A draw pays nothing and the bears stay put.
+    function _payoutVault(Match storage m, uint8 outcome, uint8 capturedSlot) private {
+        IPrizeVault vault = prizeVault;
+        uint8 machineId = m.machineId;
+
+        euint64 fees = FHE.add(m.stakeA, m.stakeB);
+        FHE.allowTransient(fees, address(stakeToken));
+        euint64 moved = stakeToken.confidentialTransfer(address(vault), fees);
+        FHE.allowTransient(moved, address(vault));
+        vault.creditFees(machineId, moved);
+
+        if (outcome == 0) return;
+
+        bool aWon = outcome == 1;
+        ebool paidFee = FHE.eq(aWon ? m.stakeA : m.stakeB, _machines[machineId].entryFee);
+        FHE.allowTransient(paidFee, address(vault));
+        vault.payWinner(machineId, capturedSlot, aWon ? m.ownerA : m.ownerB, paidFee);
     }
 }
