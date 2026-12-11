@@ -25,7 +25,7 @@ type Row = { step: string; gas: bigint; fee: bigint; seconds: number };
  */
 task("play-match", "Plays one full match between two test players and reports what each step cost")
   .addOptionalParam("machine", "The machine to play on", 1, types.int)
-  .addOptionalParam("wager", "Wager per player in whole TCIL (Wager machines only)", "10")
+  .addOptionalParam("wager", "Wager per player in whole CLAW (Wager machines only)", "10")
   .addFlag("noRestock", "Do not restock the Sponsored machine afterwards")
   .setAction(async (args: { machine: number; wager: string; noRestock: boolean }, hre) => {
     const { ethers, deployments, fhevm } = hre;
@@ -38,7 +38,7 @@ task("play-match", "Plays one full match between two test players and reports wh
     const at = async (name: string) => ethers.getContractAt(name, (await deployments.get(name)).address, deployer);
     const arena = await at("ClawArena");
     const registry = await at("AgentRegistry");
-    const coin = await at("TCIL");
+    const coin = await at("Claw");
     const arenaAddress = await arena.getAddress();
     const coinAddress = await coin.getAddress();
     const registryBlock = (await deployments.get("AgentRegistry")).receipt?.blockNumber ?? 0;
@@ -196,10 +196,10 @@ task("play-match", "Plays one full match between two test players and reports wh
     // ── What happened ──
     const after = { A: await coinOf(playerA), B: await coinOf(playerB) };
     const change = (was: bigint | null, now: bigint | null) =>
-      was === null || now === null ? "unreadable" : `${formatUnits(now - was, COIN_DECIMALS)} TCIL`;
+      was === null || now === null ? "unreadable" : `${formatUnits(now - was, COIN_DECIMALS)} CLAW`;
     console.log("\nResult");
     console.log(`  outcome ${outcome} (1 = player A wins), bear ${captured}`);
-    console.log(`  TCIL change   A: ${change(before.A, after.A)}   B: ${change(before.B, after.B)}`);
+    console.log(`  CLAW change   A: ${change(before.A, after.A)}   B: ${change(before.B, after.B)}`);
 
     let prizeReceived: bigint | null = null;
     if (isVault) {

@@ -4,11 +4,11 @@ import { time } from "@nomicfoundation/hardhat-network-helpers";
 import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
 
-import { AgentRegistry, ClawArena, MockVaultShares, MockYieldAsset, PrizeShares, PrizeVault, TCIL } from "../types";
+import { AgentRegistry, ClawArena, MockVaultShares, MockYieldAsset, PrizeShares, PrizeVault, Claw } from "../types";
 
 const COMMIT_TIMEOUT = 3600;
 const DECRYPT_TIMEOUT = 3600;
-const COIN = 1_000_000n; // 6 decimals, for TCIL and for the prize shares
+const COIN = 1_000_000n; // 6 decimals, for CLAW and for the prize shares
 
 // Slots 1-3 Common, slot 4 Rare, slot 5 Legendary.
 const PENALTY: [number, number, number, number, number] = [0, 0, 0, 20, 40];
@@ -41,10 +41,10 @@ describe("PrizeVault and the Sponsored machine", function () {
   let rewards: HardhatEthersSigner;
   let alice: HardhatEthersSigner;
   let bob: HardhatEthersSigner;
-  let broke: HardhatEthersSigner; // never claims any TCIL
+  let broke: HardhatEthersSigner; // never claims any CLAW
 
   let registry: AgentRegistry;
-  let coin: TCIL;
+  let coin: Claw;
   let arena: ClawArena;
   let asset: MockYieldAsset;
   let shares: MockVaultShares;
@@ -82,7 +82,7 @@ describe("PrizeVault and the Sponsored machine", function () {
 
   async function deploy() {
     registry = (await (await ethers.getContractFactory("AgentRegistry")).deploy()) as AgentRegistry;
-    coin = (await (await ethers.getContractFactory("TCIL")).deploy()) as TCIL;
+    coin = (await (await ethers.getContractFactory("Claw")).deploy()) as Claw;
     arena = (await (
       await ethers.getContractFactory("ClawArena")
     ).deploy(await registry.getAddress(), await coin.getAddress(), COMMIT_TIMEOUT, DECRYPT_TIMEOUT)) as ClawArena;
@@ -298,7 +298,7 @@ describe("PrizeVault and the Sponsored machine", function () {
     });
 
     it("pays nothing to a winner who did not pay the fee, and keeps the position behind the empty bear", async function () {
-      // `broke` holds no TCIL, so the entry fee moves nothing. They still win the bear but are paid zero.
+      // `broke` holds no CLAW, so the entry fee moves nothing. They still win the bear but are paid zero.
       const matchId = await openVault(alice, aliceAgent);
       await arena.connect(broke).joinVaultMatch(matchId, brokeAgent);
       await commit(matchId, alice, aliceAgent, NEVER_GRABS);

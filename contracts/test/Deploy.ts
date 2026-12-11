@@ -36,7 +36,7 @@ describe("deploy script", function () {
     const [deployer] = await ethers.getSigners();
     await deployments.run(["no-such-tag"], fresh); // clears the saved deployments without deploying anything
     const registry = await deployments.deploy("AgentRegistry", { from: deployer.address });
-    const coin = await deployments.deploy("TCIL", { from: deployer.address });
+    const coin = await deployments.deploy("Claw", { from: deployer.address });
     await deployments.deploy("ClawArena", {
       from: deployer.address,
       args: [registry.address, coin.address, COMMIT_TIMEOUT, DECRYPT_TIMEOUT],

@@ -5,12 +5,12 @@ import {FHE} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaEthereumConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 import {ERC7984} from "@openzeppelin/confidential-contracts/token/ERC7984/ERC7984.sol";
 
-/// @title TCIL (THE·CLAW·IS·LAW)
+/// @title Claw ($CLAW)
 /// @notice Confidential token used for wagers and entry fees. Balances and transfer amounts are
 ///         encrypted (ERC-7984). Test supply: anyone may claim a starter amount once per cooldown,
 ///         so the game can onboard players with no setup.
-contract TCIL is ZamaEthereumConfig, ERC7984 {
-    /// @notice Starter amount minted per claim (6 decimals, so 1,000 TCIL).
+contract Claw is ZamaEthereumConfig, ERC7984 {
+    /// @notice Starter amount minted per claim (6 decimals, so 1,000 CLAW).
     uint64 public constant CLAIM_AMOUNT = 1_000_000_000;
     /// @notice Minimum time between two claims from the same address.
     uint256 public constant CLAIM_COOLDOWN = 1 days;
@@ -19,7 +19,7 @@ contract TCIL is ZamaEthereumConfig, ERC7984 {
 
     error ClaimTooSoon(uint256 availableAt);
 
-    constructor() ERC7984(unicode"THE·CLAW·IS·LAW", "TCIL", "") {}
+    constructor() ERC7984("Claw", "CLAW", "") {}
 
     /// @notice Mints the starter amount to the caller.
     function claim() external {
