@@ -78,6 +78,7 @@
     "deploy:localhost": "hardhat deploy --network localhost",
     "test:testnet": "hardhat test --network sepolia",
     "deploy:testnet": "hardhat deploy --network sepolia",
+    "stock:testnet": "hardhat stock-machine --network sepolia",
     "verify:testnet": "hardhat verify --network sepolia"
   },
   "overrides": {

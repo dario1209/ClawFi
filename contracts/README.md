@@ -35,6 +35,7 @@ npm run compile
 npm test            # FHEVM mock mode
 npm run lint
 npm run deploy:testnet
+npm run stock:testnet   # stocks the Sponsored machine; see below
 ```
 
 Set `MNEMONIC`, `INFURA_API_KEY` and `ETHERSCAN_API_KEY` with `npx hardhat vars set <NAME>` before deploying.
@@ -50,6 +51,21 @@ Set `MNEMONIC`, `INFURA_API_KEY` and `ETHERSCAN_API_KEY` with `npx hardhat vars 
 - The depositor must call `PrizeShares.setOperator(vault, until)` once before stocking.
 - Wiring: deploy `ClawArena`, then `PrizeVault` with the arena's address, then `ClawArena.setPrizeVault` (once only).
   `PrizeVault` has no owner. `ClawArena` is the only caller of `register`, `payWinner` and `creditFees`.
+
+### Stocking the Sponsored machine
+
+`npx hardhat stock-machine` (or `npm run stock:testnet`) stocks every empty bear. Run it as the deployer, who is the
+depositor. It mints test assets, deposits them in the mock vault, wraps the shares as the confidential prize token, lets
+`PrizeVault` pull them and stocks each empty bear. Bears that are already stocked are left alone, so it is safe to
+re-run, and running it again after a capture restocks the empty bear.
+
+```sh
+npx hardhat stock-machine --network sepolia
+npx hardhat stock-machine --machine 1 --amounts 100,200,300,400,500
+```
+
+`--amounts` is the prize behind bears 1 to 5, in whole prize shares. Put the larger prizes behind the Rare and Legendary
+bears.
 
 ### Known limits of the Sponsored machine
 
