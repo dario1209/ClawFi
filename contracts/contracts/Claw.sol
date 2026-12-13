@@ -20,10 +20,13 @@ contract Claw is ZamaEthereumConfig, ERC7984 {
     /// @notice The ClawArena, which may move a player's stake without a separate approval. It only ever does so
     ///         for a call made by the player, their agent's operator, or their autoplay operator within its limits.
     address public arena;
+    /// @notice The house player. It may claim without waiting, so the computer opponent never runs out of coins.
+    address public house;
     address private immutable _deployer;
 
     error ClaimTooSoon(uint256 availableAt);
     error ArenaAlreadySet();
+    error HouseAlreadySet();
     error NotDeployer(address caller);
 
     constructor() ERC7984("Claw", "CLAW", "") {
@@ -35,6 +38,13 @@ contract Claw is ZamaEthereumConfig, ERC7984 {
         if (msg.sender != _deployer) revert NotDeployer(msg.sender);
         if (arena != address(0)) revert ArenaAlreadySet();
         arena = arena_;
+    }
+
+    /// @notice Names the house player, once. Configuration only.
+    function setHouse(address house_) external {
+        if (msg.sender != _deployer) revert NotDeployer(msg.sender);
+        if (house != address(0)) revert HouseAlreadySet();
+        house = house_;
     }
 
     /// @inheritdoc ERC7984
@@ -51,7 +61,9 @@ contract Claw is ZamaEthereumConfig, ERC7984 {
     ///         Anyone may call: the coins only ever go to `account`.
     function claimFor(address account) public {
         uint256 availableAt = lastClaim[account] + CLAIM_COOLDOWN;
-        if (lastClaim[account] != 0 && block.timestamp < availableAt) revert ClaimTooSoon(availableAt);
+        if (account != house && lastClaim[account] != 0 && block.timestamp < availableAt) {
+            revert ClaimTooSoon(availableAt);
+        }
         lastClaim[account] = block.timestamp;
         _mint(account, FHE.asEuint64(CLAIM_AMOUNT));
     }

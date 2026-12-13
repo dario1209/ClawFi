@@ -710,6 +710,16 @@ describe("ClawArena", function () {
   });
 
   describe("Claw", function () {
+    it("lets the house, and only the house, claim again without waiting", async function () {
+      await expect(coin.connect(alice).setHouse(alice.address)).to.be.revertedWithCustomError(coin, "NotDeployer");
+      await coin.setHouse(carol.address);
+      await expect(coin.setHouse(bob.address)).to.be.revertedWithCustomError(coin, "HouseAlreadySet");
+      await coin.connect(carol).claim();
+      await coin.connect(carol).claim();
+      expect(await balanceOf(carol)).to.eq(2000n * COIN);
+      await expect(coin.connect(alice).claim()).to.be.revertedWithCustomError(coin, "ClaimTooSoon");
+    });
+
     it("limits claims to one per cooldown", async function () {
       await expect(coin.connect(alice).claim()).to.be.revertedWithCustomError(coin, "ClaimTooSoon");
       await time.increase(24 * 3600 + 1);
