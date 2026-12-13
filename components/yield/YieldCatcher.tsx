@@ -22,10 +22,11 @@ import {
   type YieldSource,
 } from "@/lib/yield/types";
 import { Album } from "./Album";
-import { Bear, Claw, Crystal } from "./art";
+import { Crystal } from "./art";
 import { Cabinet } from "./Cabinet";
 import { amount } from "./format";
 import { Lunge, measure, type Grab } from "./Lunge";
+import { Replay } from "./Replay";
 import { Scene } from "./Scene";
 import { BearCard, ClawCard, Sell, SetClaw, Sheet } from "./Sheets";
 import styles from "./yield.module.css";
@@ -451,16 +452,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       {visit && !open && !busy && !grab && (
         <Sheet key={visit.id.toString()} title="While you were away" onClose={() => setVisits((v) => v.slice(1))}>
           <div className={styles.form}>
-            <div className={styles.replay} data-lunged={visit.lunged} data-caught={visit.caught}>
-              {visit.lunged && (
-                <span className={styles.replayClaw}>
-                  <Claw look={room.look} closed={visit.caught} />
-                </span>
-              )}
-              <span className={styles.replayBear}>
-                <Bear color={visit.color} mood={visit.caught ? "happy" : "calm"} />
-              </span>
-            </div>
+            <Replay color={visit.color} lunged={visit.lunged} caught={visit.caught} look={room.look} />
             <p>
               A {COLOR_NAMES[visit.color]} bear worth {amount(visit.worth)} came by.{" "}
               {visit.caught

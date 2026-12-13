@@ -3,7 +3,7 @@
   isolation: isolate;
 }
 
-/* The homepage painting, washed out, so the two machines stand in the same world. */
+/* The homepage painting, washed out, so the machines stand in the same world. */
 .sky {
   z-index: -2;
   object-fit: cover;
@@ -23,7 +23,7 @@
 .machines {
   display: flex;
   justify-content: center;
-  gap: clamp(24px, 7vw, 120px);
+  gap: clamp(16px, 4vw, 72px);
   margin: 0;
   padding: 12px 24px 40px;
   list-style: none;
@@ -33,7 +33,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(360px, 42vw);
+  width: min(340px, 28vw);
   color: inherit;
   text-decoration: none;
 }
@@ -52,8 +52,12 @@
   animation: float 7s ease-in-out infinite;
 }
 
-.machines li + li .cabinet > * {
+.machines li:nth-child(2) .cabinet > * {
   animation-delay: -3.5s;
+}
+
+.machines li:nth-child(3) .cabinet > * {
+  animation-delay: -5.2s;
 }
 
 @keyframes float {
@@ -122,7 +126,7 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 860px) {
   .machines {
     flex-direction: column;
     align-items: center;

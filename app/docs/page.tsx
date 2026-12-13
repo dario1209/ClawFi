@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 const SECTIONS = [
   ["start", "How to play"],
   ["machines", "The machines"],
+  ["yield", "Yield Catcher"],
   ["bears", "The bears"],
   ["winning", "Winning"],
   ["secrets", "Secrets"],
@@ -36,7 +37,7 @@ const STEPS = [
 const MACHINES = [
   {
     id: "wager",
-    name: "The Wager machine",
+    name: "Face-Off",
     motto: "Beat your rival.",
     intro: "A duel for the pot. You choose what to risk, and nobody else sees the amount.",
     facts: [
@@ -46,11 +47,11 @@ const MACHINES = [
       ["On a draw", "Both wagers come back"],
       ["Your rival", "Someone playing with the same coin as you"],
     ],
-    play: "Play the Wager machine",
+    play: "Play Face-Off",
   },
   {
     id: "sponsored",
-    name: "The Sponsored machine",
+    name: "Blind Claw",
     motto: "Win what is hidden.",
     intro: "Every bear guards a prize. How much it is worth stays a secret, so no bear is a sure thing.",
     facts: [
@@ -60,8 +61,31 @@ const MACHINES = [
       ["On a draw", "The bears stay in the machine, and the entry is not returned"],
       ["Taking turns", "One match at a time, so no two players win the same prize"],
     ],
-    play: "Play the Sponsored machine",
+    play: "Play Blind Claw",
   },
+] as const;
+
+const CATCHER_STEPS = [
+  [
+    "Set your claw",
+    "Choose the most risk you accept, your percentage, and the money you lock. It hangs in the machine for 24 hours.",
+  ],
+  ["Leave it", "A new bear is checked against every claw at once. The highest percentage that is enough catches it."],
+  ["Come back", "See the bears that came by while you were away, and whether your claw caught one."],
+  ["Look after it", "A caught bear arrives hurt. Patch it by paying off its loan, let it rest, then bring it home."],
+] as const;
+
+const CATCHER_FACTS = [
+  ["A bear is", "A position someone wants to sell. You see what it is worth and how risky it is"],
+  ["A claw costs", "1 test dollar, and it takes one of ten places"],
+  ["You pay", "Your own percentage of the bear's worth, only if you catch it"],
+  ["If you catch nothing", "Your locked money comes back to you"],
+  ["A bear still waiting", "A claw of yours gets one try on it"],
+  [
+    "If you sell",
+    "You name the least you will take. ClawFi takes 4% of the worth from the price, and nothing if it does not sell",
+  ],
+  ["Stays secret", "Percentages, locked money and minimums. A price is seen only by its buyer and seller"],
 ] as const;
 
 const TIERS: readonly Tier[] = [0, 1, 2];
@@ -130,8 +154,11 @@ export default function DocsPage() {
         </section>
 
         <section id="machines" className={styles.card}>
-          <h2>The two machines</h2>
-          <p>Both play the same way. What changes is why you play.</p>
+          <h2>The machines</h2>
+          <p>
+            Face-Off and Blind Claw play the same way, and what changes is why you play.{" "}
+            <a href="#yield">Yield Catcher</a> is a game of its own.
+          </p>
           <div className={styles.machines}>
             {MACHINES.map((machine) => (
               <article key={machine.id} className={styles.machine} data-machine={machine.id}>
@@ -156,9 +183,41 @@ export default function DocsPage() {
             ))}
           </div>
           <p className={styles.note}>
-            Sponsored entries are shared out: 60% to whoever stocked the prizes, 30% to ClawFi and 10% to a rewards
+            Blind Claw entries are shared out: 60% to whoever stocked the prizes, 30% to ClawFi and 10% to a rewards
             pool.
           </p>
+        </section>
+
+        <section id="yield" className={styles.card}>
+          <h2>Yield Catcher</h2>
+          <p>
+            Make a standing offer, go and do something else, and come back to see what you caught. Every number you
+            offer stays yours.
+          </p>
+          <ol className={styles.steps}>
+            {CATCHER_STEPS.map(([title, text]) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+          <dl className={styles.facts}>
+            {CATCHER_FACTS.map(([term, value]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            Your own cabinet holds the bears you have brought home. Catching and caring earn crystals for furniture,
+            each bear leaves a keepsake, and an album and ranks keep count. All of it is for looks: none of it changes
+            how a claw catches.
+          </p>
+          <Link href="/play/yield" className={styles.button}>
+            Play Yield Catcher
+          </Link>
         </section>
 
         <section id="bears" className={styles.card}>
@@ -286,7 +345,7 @@ export default function DocsPage() {
 
           <h3>Autoplay</h3>
           <p>
-            Switch on autoplay and your agent keeps playing the Wager machine with CLAW while you are away, choosing its
+            Switch on autoplay and your agent keeps playing Face-Off with CLAW while you are away, choosing its
             moves in its own style. You set the wager and the most it may risk in total. It plays at most one match every
             few minutes, stays on for up to seven days, and you can switch it off at any time.
           </p>

@@ -838,35 +838,61 @@
   transform-origin: bottom center;
 }
 
+/* A visit played back, all of it inside its own window so nothing strays over the card. */
 .replay {
   position: relative;
   height: 250px;
+  overflow: hidden;
+}
+
+.replayBear,
+.replayClaw {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  transition: translate 0.85s ease-in-out;
 }
 
 .replayBear {
-  position: absolute;
   bottom: 0;
-  left: 50%;
   width: 150px;
-  translate: -50% 0;
 }
 
 .replayClaw {
-  position: absolute;
   z-index: 1;
   top: 0;
-  left: 50%;
   width: 120px;
-  translate: -50% -20px;
-  animation: replay-miss 2.6s 0.4s ease-in-out both;
+  translate: -50% -80px;
 }
 
-.replay[data-caught="true"] .replayClaw {
-  animation-name: replay-catch;
+/* The cord it hangs from, up to the top of the window. */
+.replayClaw::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  width: 2px;
+  height: 260px;
+  background: #b9916f;
 }
 
-.replay[data-caught="true"] .replayBear {
-  animation: replay-lifted 2.6s 0.4s ease-in-out both;
+.replay[data-step="reach"] .replayClaw,
+.replay[data-step="grip"] .replayClaw,
+.replay[data-step="lower"] .replayClaw {
+  translate: -50% 30px;
+}
+
+.replay[data-step="lift"] .replayClaw {
+  translate: -50% -30px;
+}
+
+/* A caught bear goes up and comes down with the claw, by the same distance. */
+.replay[data-caught="true"][data-step="lift"] .replayBear {
+  translate: -50% -60px;
+}
+
+.replay[data-step="leave"] .replayClaw {
+  translate: -50% -150px;
 }
 
 /* ───── The player's cabinet and album ───── */
@@ -1299,36 +1325,6 @@ li[data-piece="machine"] .place {
   }
 }
 
-@keyframes replay-miss {
-  40%,
-  55% {
-    translate: -50% 70px;
-  }
-  100% {
-    translate: -50% -20px;
-  }
-}
-
-@keyframes replay-catch {
-  40%,
-  55% {
-    translate: -50% 70px;
-  }
-  100% {
-    translate: -50% -60px;
-  }
-}
-
-@keyframes replay-lifted {
-  0%,
-  55% {
-    translate: -50% 0;
-  }
-  100% {
-    translate: -50% -130px;
-  }
-}
-
 /* On a phone the glass stands tall: claws on two rails, bears below in two rows. */
 @media (max-width: 700px) {
   /* On a phone the header is kept short so the whole yard fits above the menu. */
@@ -1435,10 +1431,13 @@ li[data-piece="machine"] .place {
   }
 
   .lungeClaw,
-  .lungeBear,
-  .replayClaw,
-  .replay[data-caught="true"] .replayBear {
+  .lungeBear {
     animation-duration: 0.01s !important;
     animation-delay: 0s !important;
+  }
+
+  .replayClaw,
+  .replayBear {
+    transition: none;
   }
 }

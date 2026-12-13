@@ -1,7 +1,7 @@
 import { ART } from "@/lib/art";
 import styles from "./showpiece.module.css";
 
-export type ShowpieceName = "wager" | "sponsored";
+export type ShowpieceName = "wager" | "sponsored" | "yield";
 
 /** The cabinet picture's size. Layer boxes are in its pixels, as written by scripts/cut-placeholder-art.mjs. */
 const SIZE = { width: 948, height: 1552 };
@@ -25,18 +25,20 @@ const NECK = { x: 414, y: 899 };
 const SEAT = { x: 410, y: 1045 };
 const HINGES = { "prong-left": { x: 394, y: 621 }, "prong-right": { x: 458, y: 621 } } as const;
 
-/** One of the two painted machines, with a bear that lives in it and a claw that can grab. */
+/** One of the painted machines, with a bear that lives in it and a claw that can grab. */
 export function Showpiece({ name, grabbing }: { name: ShowpieceName; grabbing: boolean }) {
   // The Sponsored cabinet is the Wager one mirrored, so every position is mirrored with it.
   const mirrored = name === "sponsored";
   const across = (x: number) => (mirrored ? SIZE.width - x : x);
   const origin = (point: { x: number; y: number }) => ({ transformOrigin: `${across(point.x)}px ${point.y}px` });
   const fur = mirrored ? "#e8d7b0" : "#fdcfb9";
+  // Yield Catcher has no painting of its own yet: it wears the first cabinet's, tinted.
+  const art = mirrored ? "sponsored" : "wager";
 
   const layer = (part: Layer) => {
     const box = BOXES[part];
     const x = mirrored ? SIZE.width - box.x - box.width : box.x;
-    return <image href={`${ART.showpiece}/${name}-${part}.webp`} {...box} x={x} />;
+    return <image href={`${ART.showpiece}/${art}-${part}.webp`} {...box} x={x} />;
   };
   const prong = (part: keyof typeof HINGES) => {
     // Mirroring swaps which way a prong swings to close.
@@ -56,7 +58,7 @@ export function Showpiece({ name, grabbing }: { name: ShowpieceName; grabbing: b
       data-grabbing={grabbing}
       aria-hidden="true"
     >
-      <image href={`${ART.showpiece}/${name}-base.webp`} width={SIZE.width} height={SIZE.height} />
+      <image href={`${ART.showpiece}/${art}-base.webp`} width={SIZE.width} height={SIZE.height} />
 
       <g className={styles.carried}>
         <g className={styles.hop} style={origin(SEAT)}>
