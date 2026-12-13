@@ -122,16 +122,128 @@ const MACHINE = [
 ];
 const machineRegion = await region([1070, 15, 490, 790], 2);
 const machine = await cut(machineRegion, MACHINE, 2.4);
-await save("machine-wager", machine, { left: 16, top: 8, width: 948, height: 1552 });
-// The Sponsored cabinet: the same building mirrored, in a lavender and gold light.
-await save(
-  "machine-sponsored",
-  await sharp(await sharp(machine).extract({ left: 16, top: 8, width: 948, height: 1552 }).png().toBuffer())
-    .flop()
-    .modulate({ hue: 38, saturation: 0.92 })
+const cabinet = await sharp(machine).extract({ left: 16, top: 8, width: 948, height: 1552 }).png().toBuffer();
+// The Sponsored cabinet is the same building mirrored, in a lavender and gold light.
+const sponsored = (image) => sharp(image).flop().modulate({ hue: 38, saturation: 0.92 }).png().toBuffer();
+
+// ── The two cabinets in layers, so the bear and the claw can move on the machines page ──
+// The outlines above, moved into the cabinet picture's pixels.
+const onBear = (outline) => outline.map(([x, y]) => [254 + x / 3, 752 + y / 3]);
+const onClaw = (outline) => outline.map(([x, y]) => [294 + x * 0.4, 332 + y * 0.4]);
+const neck = BEAR.findIndex(([x, y]) => x === 656 && y === 456);
+const chin = BEAR.findIndex(([x, y]) => x === 354 && y === 442);
+const shoulders = BEAR.findIndex(([x, y]) => x === 318 && y === 460);
+const HEAD = onBear([...BEAR.slice(0, neck + 1), [600, 470], [480, 482], [390, 468], ...BEAR.slice(chin)]);
+const BODY = onBear([...BEAR.slice(neck, shoulders + 1), [354, 425], [480, 402], [620, 415]]);
+const CLAW = Object.fromEntries(Object.entries(PARTS).map(([name, outline]) => [name, onClaw(outline)]));
+
+// Each layer's box in the cabinet picture. components/machine/showpiece.ts holds the same numbers.
+const LAYERS = [
+  ["body", [BODY], { left: 276, top: 880, width: 260, height: 172 }],
+  ["head", [HEAD], { left: 338, top: 762, width: 196, height: 154 }],
+  ["bow", [onBear(BOW)], { left: 356, top: 888, width: 100, height: 82 }],
+  ["hub", [CLAW["claw-hub"], CLAW["claw-middle"]], { left: 382, top: 554, width: 82, height: 178 }],
+  ["prong-left", [CLAW["claw-left"]], { left: 320, top: 606, width: 78, height: 146 }],
+  ["prong-right", [CLAW["claw-right"]], { left: 452, top: 606, width: 76, height: 146 }],
+  ["rod", [[[412, 520], [432, 520], [432, 562], [412, 562]]], { left: 412, top: 520, width: 20, height: 42 }],
+];
+
+/** Fills the marked pixels from their surroundings, coarse to fine. */
+function fill(rgba, hole, width, height) {
+  const levels = [{ width, height, data: Float32Array.from(rgba), known: Float32Array.from(hole, (h) => (h ? 0 : 1)) }];
+  while (levels.at(-1).width > 1 || levels.at(-1).height > 1) {
+    const from = levels.at(-1);
+    const w = Math.ceil(from.width / 2);
+    const h = Math.ceil(from.height / 2);
+    const to = { width: w, height: h, data: new Float32Array(w * h * 4), known: new Float32Array(w * h) };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const sum = [0, 0, 0, 0];
+        let weight = 0;
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const i = Math.min(from.height - 1, y * 2 + dy) * from.width + Math.min(from.width - 1, x * 2 + dx);
+          const k = from.known[i];
+          weight += k;
+          for (let c = 0; c < 4; c++) sum[c] += from.data[i * 4 + c] * k;
+        }
+        if (!weight) continue;
+        for (let c = 0; c < 4; c++) to.data[(y * w + x) * 4 + c] = sum[c] / weight;
+        to.known[y * w + x] = Math.min(1, weight);
+      }
+    }
+    levels.push(to);
+  }
+  for (let level = levels.length - 2; level >= 0; level--) {
+    const fine = levels[level];
+    const coarse = levels[level + 1];
+    for (let y = 0; y < fine.height; y++) {
+      for (let x = 0; x < fine.width; x++) {
+        const i = y * fine.width + x;
+        if (fine.known[i] >= 1) continue;
+        const cx = Math.max(0, Math.min(coarse.width - 1, x / 2 - 0.25));
+        const cy = Math.max(0, Math.min(coarse.height - 1, y / 2 - 0.25));
+        const [x0, y0] = [Math.floor(cx), Math.floor(cy)];
+        const [x1, y1] = [Math.min(coarse.width - 1, x0 + 1), Math.min(coarse.height - 1, y0 + 1)];
+        const [fx, fy] = [cx - x0, cy - y0];
+        for (let c = 0; c < 4; c++) {
+          const at = (px, py) => coarse.data[(py * coarse.width + px) * 4 + c];
+          fine.data[i * 4 + c] =
+            (at(x0, y0) * (1 - fx) + at(x1, y0) * fx) * (1 - fy) + (at(x0, y1) * (1 - fx) + at(x1, y1) * fx) * fy;
+        }
+      }
+    }
+  }
+  return Buffer.from(Uint8ClampedArray.from(levels[0].data).buffer);
+}
+
+/** The cabinet with the bear and claw painted out, and rocks and lamps laid where the bear sat. */
+async function emptied() {
+  const size = { width: 948, height: 1552 };
+  const outlines = [BODY, HEAD, onBear(BOW), CLAW["claw-hub"], CLAW["claw-middle"], CLAW["claw-left"], CLAW["claw-right"]];
+  const mask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}">` +
+      `<rect width="100%" height="100%" fill="#000"/>` +
+      outlines.map((o) => `<polygon points="${points(o)}" fill="#fff" stroke="#fff" stroke-width="10"/>`).join("") +
+      `</svg>`,
+  );
+  const hole = await sharp(mask).extractChannel(0).raw().toBuffer();
+  const rgba = await sharp(cabinet).ensureAlpha().raw().toBuffer();
+  const filled = await sharp(fill(rgba, hole.map((v) => (v > 40 ? 1 : 0)), size.width, size.height), {
+    raw: { ...size, channels: 4 },
+  })
     .png()
-    .toBuffer(),
-);
+    .toBuffer();
+
+  // A heap borrowed from the right of the chamber, mirrored, with soft edges so no seam shows.
+  const heap = { left: 640, top: 935, width: 215, height: 122 };
+  const soft = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${heap.width}" height="${heap.height}">` +
+      `<filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>` +
+      `<ellipse cx="107" cy="92" rx="92" ry="48" fill="#fff" filter="url(#s)"/></svg>`,
+  );
+  const rocks = await sharp(cabinet).extract(heap).flop().composite([{ input: soft, blend: "dest-in" }]).png().toBuffer();
+  return sharp(filled)
+    .composite([{ input: rocks, left: 300, top: 935 }])
+    .png()
+    .toBuffer();
+}
+
+const layered = resolve(out, "showpiece");
+mkdirSync(layered, { recursive: true });
+const layer = (name, image, box) => save(`showpiece/${name}`, image, box);
+
+const base = await emptied();
+await layer("wager-base", base);
+await layer("sponsored-base", await sponsored(base));
+for (const [name, outlines, box] of LAYERS) {
+  const parts = await Promise.all(outlines.map((outline) => cut(cabinet, outline, 1)));
+  const whole = await sharp(parts[0])
+    .composite(parts.slice(1).map((input) => ({ input })))
+    .png()
+    .toBuffer();
+  await layer(`wager-${name}`, whole, box);
+  await layer(`sponsored-${name}`, await sponsored(whole), { ...box, left: 948 - box.left - box.width });
+}
 
 // ── Parts of the cabinet for the wide machine a match is played in ──
 await save("dome", await cut(machineRegion, [
@@ -182,5 +294,27 @@ await sharp(painting)
   .resize({ width: 900 })
   .webp({ quality: 78 })
   .toFile(resolve(out, "backdrop.webp"));
+
+// ── The world around the machines: a petal from a berry sprig and a cloud, to drift across the machines page ──
+const berry = await region([1422, 17, 22, 24], 4);
+await save("showpiece/petal", await cut(berry, [
+  [30, 8], [50, 8], [66, 20], [78, 42], [78, 66], [66, 82], [46, 84], [26, 72], [12, 50], [10, 28], [18, 14],
+], 1));
+{
+  const size = { left: 780, top: 55, width: 285, height: 200 };
+  const { data, info } = await sharp(painting).extract(size).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const PAPER = [251, 246, 243];
+  const EDGE = 40;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4;
+      // The further from bare paper, the more solid. The box's own edges fade out.
+      const paint = Math.hypot(...PAPER.map((value, c) => value - data[i + c]));
+      const inside = Math.min(1, x / EDGE, y / EDGE, (info.width - 1 - x) / EDGE, (info.height - 1 - y) / EDGE);
+      data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (paint - 4) / 30)) * Math.max(0, inside));
+    }
+  }
+  await save("showpiece/cloud", await sharp(data, { raw: info }).png().toBuffer());
+}
 
 console.log(`Placeholder art written to ${out}`);

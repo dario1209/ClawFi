@@ -1,0 +1,49 @@
+.air {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cloud {
+  position: absolute;
+  left: 0;
+  min-width: 180px;
+  animation: cross linear infinite;
+}
+
+.petal {
+  position: absolute;
+  top: -30px;
+  height: auto;
+  opacity: 0.85;
+  animation: fall linear infinite;
+}
+
+@keyframes cross {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes fall {
+  from {
+    transform: translate(0, 0) rotate(0);
+  }
+  50% {
+    transform: translate(var(--drift), 55svh) rotate(160deg);
+  }
+  to {
+    transform: translate(0, 112svh) rotate(330deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .air {
+    display: none;
+  }
+}
