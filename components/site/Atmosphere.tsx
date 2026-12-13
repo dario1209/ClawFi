@@ -15,6 +15,13 @@ const PETALS = [
   [83, 26, 20, 17, 80],
   [94, 18, 22, 7, -90],
 ];
+/** A few small bears among the petals: the same numbers, then which bear. */
+const BEARS = [
+  [7, 46, 28, 8, 50, 0],
+  [17, 34, 36, 22, -40, 1],
+  [49, 30, 40, 27, 30, 2],
+  [88, 42, 32, 12, -55, 1],
+] as const;
 /** Height (%), width (vw), seconds to cross, head start and strength of each cloud. */
 const CLOUDS = [
   [8, 28, 75, 30, 1],
@@ -22,7 +29,7 @@ const CLOUDS = [
   [62, 36, 120, 55, 0.8],
 ];
 
-/** Drifting clouds and falling petals, cut from the painting, behind everything on the page. */
+/** Drifting clouds, falling petals and a few falling bears, cut from the painting, behind everything on the page. */
 export function Atmosphere() {
   return (
     <div className={styles.air} aria-hidden="true">
@@ -43,6 +50,24 @@ export function Atmosphere() {
           src={`${ART.showpiece}/petal.webp`}
           alt=""
           className={styles.petal}
+          style={
+            {
+              left: `${left}%`,
+              width: size,
+              animationDuration: `${seconds}s`,
+              animationDelay: `-${start}s`,
+              "--drift": `${drift}px`,
+            } as CSSProperties
+          }
+        />
+      ))}
+      {BEARS.map(([left, size, seconds, start, drift, tier]) => (
+        // eslint-disable-next-line @next/next/no-img-element -- a small transparent cut-out
+        <img
+          key={left}
+          src={ART.bears[tier]}
+          alt=""
+          className={styles.bear}
           style={
             {
               left: `${left}%`,

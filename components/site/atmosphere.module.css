@@ -4,6 +4,7 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
+  container-type: size;
 }
 
 .cloud {
@@ -21,6 +22,15 @@
   animation: fall linear infinite;
 }
 
+/* Bears sway as they fall, and stay the right way up. */
+.bear {
+  position: absolute;
+  top: -70px;
+  height: auto;
+  opacity: 0.9;
+  animation: float-down linear infinite;
+}
+
 @keyframes cross {
   from {
     transform: translateX(-110%);
@@ -35,10 +45,28 @@
     transform: translate(0, 0) rotate(0);
   }
   50% {
-    transform: translate(var(--drift), 55svh) rotate(160deg);
+    transform: translate(var(--drift), 55cqh) rotate(160deg);
   }
   to {
-    transform: translate(0, 112svh) rotate(330deg);
+    transform: translate(0, calc(100cqh + 90px)) rotate(330deg);
+  }
+}
+
+@keyframes float-down {
+  from {
+    transform: translate(0, 0) rotate(-14deg);
+  }
+  25% {
+    transform: translate(var(--drift), 27cqh) rotate(16deg);
+  }
+  50% {
+    transform: translate(0, 54cqh) rotate(-16deg);
+  }
+  75% {
+    transform: translate(var(--drift), 81cqh) rotate(14deg);
+  }
+  to {
+    transform: translate(0, calc(100cqh + 90px)) rotate(-12deg);
   }
 }
 
