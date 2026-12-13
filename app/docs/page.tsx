@@ -80,7 +80,7 @@ const RIVALS = [
 ] as const;
 
 const QUESTIONS = [
-  ["Do I need to sign up?", "No. There is nothing to install and no form to fill in. Your account is made for you the first time you visit."],
+  ["Do I need to sign up?", "Not today. There is nothing to install and no form to fill in: a guest account is made for you the first time you visit. Proper accounts arrive when ClawFi moves to mainnet."],
   ["Why does a match take a moment?", "Both moves stay sealed while the result is worked out, and that takes longer than an ordinary game. The first visit is the slowest, while your claw is set up."],
   ["What if something goes wrong?", "Your coins are safe. A match that did not finish is completed or refunded when you next play."],
   ["Can I practice for free?", "If a live match cannot be played, you are offered a practice match against the computer, with nothing at stake."],
@@ -307,6 +307,15 @@ export default function DocsPage() {
           <Link href="/faucet" className={styles.button}>
             Visit the faucet
           </Link>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Accounts are coming</h2>
+          <p>
+            Today you play as a guest, with no sign-up and no wallet. When ClawFi moves to mainnet, it will have proper
+            accounts, so your bears and coins are safe and follow you to any device. We mean to keep playing just as
+            simple as it is now.
+          </p>
         </section>
 
         <section id="questions" className={styles.card}>
