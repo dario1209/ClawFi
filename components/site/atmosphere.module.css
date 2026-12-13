@@ -25,7 +25,7 @@
 /* Bears sway as they fall, and stay the right way up. */
 .bear {
   position: absolute;
-  top: -70px;
+  top: -100px;
   height: auto;
   opacity: 0.9;
   animation: float-down linear infinite;
@@ -66,7 +66,7 @@
     transform: translate(var(--drift), 81cqh) rotate(14deg);
   }
   to {
-    transform: translate(0, calc(100cqh + 90px)) rotate(-12deg);
+    transform: translate(0, calc(100cqh + 120px)) rotate(-12deg);
   }
 }
 

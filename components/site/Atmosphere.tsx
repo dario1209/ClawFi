@@ -15,12 +15,20 @@ const PETALS = [
   [83, 26, 20, 17, 80],
   [94, 18, 22, 7, -90],
 ];
-/** A few small bears among the petals: the same numbers, then which bear. */
+/** Small bears among the petals: the same numbers, then which bear. */
 const BEARS = [
-  [7, 46, 28, 8, 50, 0],
-  [17, 34, 36, 22, -40, 1],
-  [49, 30, 40, 27, 30, 2],
-  [88, 42, 32, 12, -55, 1],
+  [2, 72, 30, 3, 40, 0],
+  [9, 56, 38, 25, -30, 1],
+  [15, 84, 27, 16, 35, 2],
+  [22, 60, 34, 31, -40, 0],
+  [33, 54, 40, 9, 30, 1],
+  [45, 68, 32, 22, 25, 2],
+  [50, 54, 37, 4, -25, 0],
+  [66, 58, 29, 19, 40, 1],
+  [77, 76, 35, 29, -35, 2],
+  [83, 62, 31, 10, 30, 0],
+  [89, 82, 26, 1, -45, 1],
+  [94, 56, 39, 33, -30, 2],
 ] as const;
 /** Height (%), width (vw), seconds to cross, head start and strength of each cloud. */
 const CLOUDS = [
@@ -29,7 +37,7 @@ const CLOUDS = [
   [62, 36, 120, 55, 0.8],
 ];
 
-/** Drifting clouds, falling petals and a few falling bears, cut from the painting, behind everything on the page. */
+/** Drifting clouds, falling petals and falling bears, cut from the painting, behind everything on the page. */
 export function Atmosphere() {
   return (
     <div className={styles.air} aria-hidden="true">
