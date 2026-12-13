@@ -31,6 +31,9 @@ export type MatchInfo = {
 /** The handles of the two values that become public once a match is answered. */
 export type ResultHandles = { outcome: string; capturedSlot: string };
 
+/** Mirrors `ClawArena.AUTOPLAY_GAP`, in seconds. */
+export const AUTOPLAY_GAP = 120;
+
 /** A challenge was answered or withdrawn before this answer reached it. Another one can be tried. */
 export class TakenError extends Error {
   constructor(matchId: bigint) {
@@ -51,6 +54,8 @@ export interface Arena {
   /** Answers a challenge for an agent on autoplay. Only its autoplay operator may. */
   autoplayAnswer(matchId: bigint, agentId: bigint, sealed: Sealed): Promise<ResultHandles>;
   info(matchId: bigint): Promise<MatchInfo>;
+  /** Who plays for an agent on autoplay, and when its next turn is due. Both empty when autoplay is off. */
+  autoplayClock(agentId: bigint): Promise<{ operator: string; nextAt: number }>;
   /** Challenges waiting on a machine. */
   waiting(machineId: number): Promise<bigint[]>;
   /** The id of the newest match, 0 before the first. */
@@ -183,6 +188,10 @@ export function ethersArena(runner: ContractRunner, address: string): Arena {
     autoplayAnswer: (matchId, agentId, { handles, proof }) =>
       answered(matchId, () => arena.autoplayAnswer(matchId, agentId, move(handles), proof)),
     info,
+    autoplayClock: async (agentId) => {
+      const set = await arena.autoplayOf(agentId);
+      return { operator: set.operator as string, nextAt: Number(set.nextAt) };
+    },
     waiting: async (machineId) => [...((await arena.openMatches(machineId)) as bigint[])],
     count: async () => (await arena.matchCount()) as bigint,
     available: async (machineId) => {

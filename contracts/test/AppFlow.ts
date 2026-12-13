@@ -19,7 +19,7 @@ import { createWelcome } from "../../lib/guest/welcome";
 import { playAutoplayRound } from "../../lib/house/autoplay";
 import { restockSponsor } from "../../lib/house/sponsor";
 import { answerChallenge, restockPool, type HouseDeps } from "../../lib/house/turn";
-import { ethersArena, Status } from "../../lib/match/arena";
+import { AUTOPLAY_GAP, ethersArena, Status } from "../../lib/match/arena";
 import { createLiveSource } from "../../lib/match/live";
 import { pendingMatches } from "../../lib/match/pending";
 import { sealAutoplay, type Relayer } from "../../lib/match/relayer";
@@ -136,7 +136,7 @@ describe("the app against the contracts", function () {
     // ── A first player takes one of the house's waiting challenges ──
     const alice = await join();
     const first = await player(alice, 0).play(move, nothing, stay, 10);
-    expect(first).to.deep.eq({ winner: "you", capturedSlot: 3 });
+    expect(first).to.deep.eq({ winner: "you", capturedSlot: 3, rival: "computer" });
     for (let id = 1n; id <= 3n; id++) {
       if (Number((await arenaRead.matchInfo(id)).status) !== Status.Open) await settled(id);
     }
@@ -150,6 +150,7 @@ describe("the app against the contracts", function () {
     const answering = player(alice, 0).play(move, nothing, stay, 5);
     expect((await answering).winner).to.eq("you");
     expect((await posting).winner).to.eq("opponent");
+    expect([(await answering).rival, (await posting).rival]).to.deep.eq(["player", "player"]);
     await settled(4n);
 
     const standing = await readStanding(arenaRead, alice.agentId);
@@ -187,6 +188,11 @@ describe("the app against the contracts", function () {
       });
     expect(await rounds()).to.eq(1);
     expect((await readStanding(arenaRead, alice.agentId)).played).to.eq(3);
+    // The app tells an agent from a person by this: autoplay books the next turn from the moment it answered.
+    const autoplayed = (await readStanding(arenaRead, alice.agentId)).recent[0].matchId;
+    const answered =
+      Number((await arenaRead.matchInfo(autoplayed)).deadline) - Number(await arenaRead.decryptTimeout());
+    expect((await houseDeps.arena.autoplayClock(alice.agentId)).nextAt).to.eq(answered + AUTOPLAY_GAP);
     await (await own.stopAutoplay(alice.agentId)).wait();
     expect(await arenaHouse.autoplayAgents()).to.deep.eq([]);
 
@@ -204,7 +210,7 @@ describe("the app against the contracts", function () {
 
     const carol = await join();
     const prize = await player(carol, 1).play(move, nothing, stay);
-    expect(prize).to.deep.eq({ winner: "you", capturedSlot: 3 });
+    expect(prize).to.deep.eq({ winner: "you", capturedSlot: 3, rival: "computer" });
     for (let i = 0; i < 200 && (await arenaRead.activeMatch(1)) !== 0n; i++) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }

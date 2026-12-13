@@ -12,6 +12,7 @@ export function fakeArena() {
   const matches = new Map<bigint, MatchInfo>();
   const calls: string[] = [];
   const state = { stocked: true, busy: false };
+  const autoplay = new Map<bigint, { operator: string; nextAt: number }>();
   let next = 0n;
 
   const get = (id: bigint) => {
@@ -61,6 +62,7 @@ export function fakeArena() {
       answer: take,
       autoplayAnswer: take,
       info: async (id) => ({ ...get(id) }),
+      autoplayClock: async (id) => autoplay.get(id) ?? { operator: ZERO, nextAt: 0 },
       waiting: async (machineId) =>
         [...matches].filter(([, m]) => m.status === Status.Open && m.machineId === machineId).map(([id]) => id),
       count: async () => next,
@@ -78,7 +80,7 @@ export function fakeArena() {
     };
   };
 
-  return { calls, matches, state, seat };
+  return { calls, matches, state, autoplay, seat };
 }
 
 export function fakeRelayer(outcome = 1n, capturedSlot = 3n): Relayer {

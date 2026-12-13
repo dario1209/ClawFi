@@ -42,7 +42,7 @@ export const practiceSource: GameSource = {
   async play(move, onProgress, signal): Promise<MatchResult> {
     onProgress("waiting-for-opponent");
     await wait(1400 + draw(1200), signal);
-    onProgress("working-out-result");
+    onProgress("working-out-result", "computer");
     await wait(1600, signal);
 
     const result = resolve(move, opponentMove(), {
@@ -53,6 +53,7 @@ export const practiceSource: GameSource = {
     return {
       winner: result.winner === "a" ? "you" : result.winner === "b" ? "opponent" : "draw",
       capturedSlot: result.capturedSlot,
+      rival: "computer",
     };
   },
 };

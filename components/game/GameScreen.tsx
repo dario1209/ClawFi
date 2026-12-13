@@ -3,16 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Machine, type MachineTheme, type Scene } from "@/components/machine/Machine";
 import { BEARS, BUDGET, TIER_NAMES, type Move, type Slot } from "@/lib/game/rules";
-import type { GameSource, MatchProgress, MatchResult } from "@/lib/game/source";
+import type { GameSource, MatchProgress, MatchResult, Rival } from "@/lib/game/source";
 import { DEFAULT_WAGER, MachineClosedError } from "@/lib/match/live";
 import { wagerOptions } from "@/lib/match/tokens";
 import { MoveControls } from "./MoveControls";
+import { RivalPortrait } from "./RivalPortrait";
 import { useStakes } from "./useStakes";
 import styles from "./game.module.css";
 
 type Phase =
   | { name: "aim" }
-  | { name: "locked"; move: Move; progress: MatchProgress }
+  | { name: "locked"; move: Move; progress: MatchProgress; rival?: Rival }
   | { name: "reveal"; move: Move; result: MatchResult; announced: boolean }
   | { name: "failed" };
 
@@ -90,7 +91,7 @@ export function GameScreen({
     source
       .play(
         move,
-        (progress) => setPhase((c) => (c.name === "locked" ? { ...c, progress } : c)),
+        (progress, rival) => setPhase((c) => (c.name === "locked" ? { ...c, progress, rival: rival ?? c.rival } : c)),
         controller.signal,
         wager,
         token,
@@ -180,6 +181,7 @@ export function GameScreen({
 
         {phase.name === "locked" && (
           <div className={styles.card}>
+            {phase.rival && <RivalPortrait rival={phase.rival} />}
             <ol className={styles.steps}>
               {steps.map((step, index) => (
                 <li key={step.progress} data-state={index < at ? "done" : index === at ? "now" : "next"}>
@@ -194,10 +196,16 @@ export function GameScreen({
           </div>
         )}
 
-        {phase.name === "reveal" && !summary && <p className={styles.card}>The claws are coming down…</p>}
+        {phase.name === "reveal" && !summary && (
+          <div className={styles.card}>
+            <RivalPortrait rival={phase.result.rival} />
+            <p>The claws are coming down…</p>
+          </div>
+        )}
 
         {summary && phase.name === "reveal" && (
           <div className={styles.card} data-winner={phase.result.winner}>
+            <RivalPortrait rival={phase.result.rival} />
             <h2 className={styles.resultTitle}>{summary.title}</h2>
             <p>{summary.detail}</p>
             <button type="button" className={styles.dropButton} onClick={() => setPhase({ name: "aim" })}>
