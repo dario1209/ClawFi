@@ -68,3 +68,81 @@ export const VAULT_ABI = [
   "function prizeToken() view returns (address)",
   "function depositorOf(uint8 machineId) view returns (address)",
 ] as const;
+
+export const CATCHER_ABI = [
+  "function money() view returns (address)",
+  "function feeToken() view returns (address)",
+  "function clawFee() view returns (uint256)",
+  "function positionTypes() view returns (tuple(address adapter, bool open)[])",
+  "function setClaw(uint8 maxRisk, bytes32 percent, bytes32 amount, bytes inputProof) returns (uint256)",
+  "function withdrawClaw(uint256 clawId)",
+  "function deposit(uint8 positionType, uint256 positionId, bytes32 minimum, bytes inputProof) returns (uint256)",
+  "function tryBear(uint256 bearId, uint256 clawId)",
+  "function withdrawBear(uint256 bearId)",
+  "function settle(uint256 matchId, bytes abiEncodedCleartexts, bytes decryptionProof)",
+  "function cancelComparison(uint256 matchId)",
+  "function pendingMatch() view returns (uint256)",
+  "function tried(uint256 bearId, address player) view returns (bool)",
+  "function slots() view returns (uint256[])",
+  "function waitingBears() view returns (uint256[5])",
+  "function clawsOf(address player) view returns (uint256[])",
+  "function depositsOf(address depositor) view returns (uint256[])",
+  "function caughtBy(address buyer) view returns (uint256[])",
+  "function clawOf(uint256 clawId) view returns (tuple(address owner, uint48 expiresAt, uint8 slot, uint8 maxRisk, uint8 types, uint256 matchId, bytes32 percent, bytes32 money))",
+  "function bearOf(uint256 bearId) view returns (tuple(address depositor, uint8 positionType, uint8 color, uint8 risk, uint8 status, uint48 arrivedAt, uint64 worth, uint256 positionId, uint256 clawId, bytes32 minimum, bytes32 price))",
+  "function comparisonOf(uint256 matchId) view returns (tuple(uint256 bearId, uint64 worth, uint48 deadline, bytes32 winner, uint256[] clawIds))",
+  "event ClawSet(uint256 indexed clawId, address indexed owner, uint8 slot, uint8 maxRisk, uint48 expiresAt)",
+  "event BearArrived(uint256 indexed bearId, address indexed depositor, uint8 color, uint8 positionType, uint256 positionId, uint256 worth, uint8 risk)",
+  "event Compared(uint256 indexed matchId, uint256 indexed bearId, uint256[] clawIds, bytes32 winner)",
+  "event Caught(uint256 indexed matchId, uint256 indexed bearId, uint256 indexed clawId, address buyer)",
+] as const;
+
+export const ADAPTER_ABI = [
+  "function loans() view returns (address)",
+  "function assess(uint256 positionId) view returns (uint256 worth, uint8 risk, uint16 roomBps)",
+] as const;
+
+/** The test-network loan position. */
+export const LOAN_ABI = [
+  "function collateralToken() view returns (address)",
+  "function open(uint128 collateral, uint128 debt, uint32 lockSeconds) returns (uint256)",
+  "function repay(uint256 id, uint128 amount)",
+  "function withdraw(uint256 id)",
+  "function loanOf(uint256 id) view returns (tuple(uint128 collateral, uint128 debt, uint48 unlockAt, bool liquidated))",
+  "function ownerOf(uint256 id) view returns (address)",
+  "function setApprovalForAll(address operator, bool approved)",
+  "function isApprovedForAll(address owner, address operator) view returns (bool)",
+  "event Opened(uint256 indexed id, address indexed owner, uint128 collateral, uint128 debt, uint48 unlockAt)",
+] as const;
+
+/** A public test token anyone may mint. */
+export const TEST_TOKEN_ABI = [
+  "function mint(address to, uint256 amount)",
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function balanceOf(address account) view returns (uint256)",
+] as const;
+
+/** A confidential token that wraps a public one. */
+export const MONEY_ABI = [
+  "function underlying() view returns (address)",
+  "function wrap(address to, uint256 amount)",
+  "function confidentialBalanceOf(address account) view returns (bytes32)",
+  "function setOperator(address operator, uint48 until)",
+  "function isOperator(address holder, address spender) view returns (bool)",
+] as const;
+
+export const BLIND_CLAW_ABI = [
+  "function tokens() view returns (address[], uint64[])",
+  "function matchCount() view returns (uint256)",
+  "function decryptTimeout() view returns (uint48)",
+  "function openMatches(uint8 token) view returns (uint256[])",
+  "function matchesOf(address player) view returns (uint256[])",
+  "function matchInfo(uint256 matchId) view returns (address ownerA, address ownerB, uint8 token, uint8 status, uint48 deadline, uint8 takenA, uint8 takenB)",
+  "function takenHandles(uint256 matchId) view returns (bytes32 takenA, bytes32 takenB)",
+  "function open(uint8 token, bytes32[5] grip, bytes inputProof) returns (uint256)",
+  "function answer(uint256 matchId, bytes32[5] grip, bytes inputProof)",
+  "function finalize(uint256 matchId, bytes abiEncodedCleartexts, bytes decryptionProof)",
+  "function cancel(uint256 matchId)",
+  "event Opened(uint256 indexed matchId, address indexed player, uint8 indexed token)",
+];

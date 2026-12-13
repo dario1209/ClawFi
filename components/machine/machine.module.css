@@ -103,6 +103,28 @@
   fill: #16233a;
 }
 
+/* Blind Claw: whose each bear turned out to be. */
+.tag[data-tone="you"] rect {
+  fill: #ffe3a6;
+}
+
+.tag[data-tone="rival"] rect {
+  fill: #d8e2f0;
+  stroke: #9bb0cc;
+}
+
+.tag[data-tone="none"] rect {
+  fill: #e8e4df;
+}
+
+.bear[data-tone="you"] {
+  filter: drop-shadow(0 0 14px rgb(255 196 92 / 0.95));
+}
+
+.bear[data-tone="rival"] {
+  filter: drop-shadow(0 0 14px rgb(123 150 190 / 0.95));
+}
+
 .glass {
   fill: #fff;
   opacity: 0.28;

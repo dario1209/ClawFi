@@ -142,7 +142,7 @@ export function GameScreen({
 
       <aside className={styles.panel}>
         <header className={styles.intro}>
-          <h1 className={styles.heading}>{theme === "wager" ? "The Wager machine" : "The Sponsored machine"}</h1>
+          <h1 className={styles.heading}>{theme === "wager" ? "Face-Off" : "The Sponsored machine"}</h1>
           <p className={styles.sub}>
             {theme === "wager"
               ? "Two claws, one winner. Your aim, strength and wager stay secret."

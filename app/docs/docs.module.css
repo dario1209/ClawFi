@@ -223,22 +223,26 @@
   margin-bottom: 14px;
 }
 
-.machine dl {
+.machine dl,
+.facts {
   margin: 4px 0 20px;
 }
 
-.machine dl div {
+.machine dl div,
+.facts div {
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
 
-.machine dt {
+.machine dt,
+.facts dt {
   font-size: 0.8rem;
   font-weight: 800;
   opacity: 0.75;
 }
 
-.machine dd {
+.machine dd,
+.facts dd {
   margin: 0;
   line-height: 1.45;
 }

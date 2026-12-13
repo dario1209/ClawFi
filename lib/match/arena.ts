@@ -2,7 +2,7 @@ import { Contract, isError, NonceManager, ZeroHash, type ContractRunner, type Co
 import { ARENA_ABI, VAULT_ABI } from "../chain/abi";
 import type { Sealed } from "./relayer";
 
-/** The Wager machine, which can run any number of matches at once. */
+/** Face-Off, the wager machine, which can run any number of matches at once. */
 export const WAGER_MACHINE_ID = 0;
 /** The Sponsored machine: a fixed entry, a prize behind each bear, one match at a time. */
 export const SPONSORED_MACHINE_ID = 1;

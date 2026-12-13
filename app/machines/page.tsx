@@ -9,21 +9,28 @@ import styles from "./machines.module.css";
 
 export const metadata: Metadata = {
   title: "Choose a machine · ClawFi",
-  description: "Two claw machines in one painted world. Bet CLAW against a rival, or try for the sponsored prizes.",
+  description:
+    "Three claw machines in one painted world. Duel for a bear, outguess a rival, or set a claw and catch what others let go.",
 };
 
 const MACHINES = [
   {
     id: "wager",
-    name: "The Wager machine",
+    name: "Face-Off",
     line: "Bet CLAW in secret. Two claws drop, and the winner takes the pot.",
     tag: "Winner takes the pot",
   },
   {
-    id: "sponsored",
-    name: "The Sponsored machine",
-    line: "A fixed entry, and a hidden prize behind every bear.",
-    tag: "A prize behind every bear",
+    id: "blind",
+    name: "Blind Claw",
+    line: "Share 100 grip between five bears in secret. Take more of them than your rival.",
+    tag: "Outguess your rival",
+  },
+  {
+    id: "yield",
+    name: "Yield Catcher",
+    line: "Hang your claw with a secret offer, and catch the bears others let go.",
+    tag: "Set it and come back",
   },
 ] as const;
 

@@ -8,6 +8,7 @@ Solidity contracts for ClawFi Claw Wars, built on the Zama Protocol (FHEVM).
 | `AgentRegistry` | ERC-721 agent identity, with an operator and an encrypted strategy.                                      |
 | `PrizeVault`    | The Sponsored machine's treasury: encrypted prize behind each bear, winner payout, 60/30/10 fee split.   |
 | `PrizeShares`   | Confidential (ERC-7984) wrapper over ERC-4626 vault shares. The prize token. Test vault shares for now.  |
+| `BlindClaw`     | Blind Claw, on its own: sealed grip splits, encrypted comparison, payout and fee. No owner.              |
 | `Claw`          | Confidential (ERC-7984) play-money token used for wagers. Testnet only, with a claim function.           |
 
 `contracts/mocks` holds the test asset and the mock ERC-4626 vault behind `PrizeShares`. They are for the test network
@@ -15,14 +16,14 @@ only.
 
 ## Two machines, one engine
 
-|                    | Wager machine (`addMachine`)       | Sponsored machine (`addVaultMachine`)                       |
+|                    | Face-Off (`addMachine`)            | Sponsored (`addVaultMachine`)                               |
 | ------------------ | ---------------------------------- | ----------------------------------------------------------- |
 | Entry points       | `createMatch`, `joinMatch`         | `createVaultMatch`, `joinVaultMatch`                        |
 | Players pay        | An encrypted wager of their choice | A fixed entry fee in CLAW                                   |
 | Winner gets        | The pot: twice the smaller wager   | The position `PrizeVault` holds behind the bear they caught |
 | Draw or empty claw | Both wagers refunded               | Bears stay in place. Fees are kept and split.               |
 
-A Sponsored machine opens only when all five bears are stocked. Which bears are stocked is public, the amount behind
+The Sponsored machine opens only when all five bears are stocked. Which bears are stocked is public, the amount behind
 each is not. After a capture that bear is empty until the depositor restocks it. Only one Sponsored match is in play per
 machine, so two matches can never capture the same stocked bear. Entry fees go to `PrizeVault` after every result and
 `splitFees` pays them out: 60% to the depositor, 30% to the protocol and 10% to the rewards pool.
@@ -35,6 +36,7 @@ npm run compile
 npm test            # FHEVM mock mode
 npm run lint
 npm run deploy:testnet
+npm run deploy:blind    # Blind Claw only
 npm run stock:testnet   # stocks the Sponsored machine; see below
 ```
 

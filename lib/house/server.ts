@@ -12,9 +12,13 @@ import { CLAIM_COOLDOWN } from "../guest/onboard";
 import { ethersArena, readFresh, send, SPONSORED_MACHINE_ID, WAGER_MACHINE_ID } from "../match/arena";
 import type { Relayer } from "../match/relayer";
 import { allowArena, readStakeTokens, TOKEN_UNIT, toUnits, wagerOptions } from "../match/tokens";
+import { readParts, type Actor } from "../yield/actions";
+import { finishMatch } from "../blind/actions";
 import { playAutoplayRound } from "./autoplay";
+import { answerAsComputer, restockSplits, sweepMatches, type BlindHouseDeps } from "./blind";
 import { restockSponsor } from "./sponsor";
 import { answerChallenge, restockPool, sweep, type HouseDeps } from "./turn";
+import { settleWaiting, supplyMachine } from "./yield";
 
 /** The house matches the biggest wager on offer, so a player's wager is always met in full. */
 const houseWager = (name: string) => toUnits(Math.max(...wagerOptions(name)));
@@ -122,7 +126,12 @@ async function openHouse(key: string) {
       readPrivate: (handles) => readPrivate(instance, wallet, config.arena, handles),
     });
 
-  return { deps, tokens, topUpCoins, topUpTokens, autoplay };
+  const machine = process.env.NEXT_PUBLIC_BLIND_ADDRESS;
+  const blind: BlindHouseDeps | null = machine
+    ? { machine, address: wallet.address, signer, relayer: async () => instance }
+    : null;
+
+  return { deps, tokens, topUpCoins, topUpTokens, autoplay, blind };
 }
 
 let house: ReturnType<typeof openHouse> | null = null;
@@ -144,6 +153,20 @@ export async function answerAsHouse(matchId: bigint): Promise<boolean> {
   return true;
 }
 
+/** Answers a player's Blind Claw split, or returns false when the computer or the machine is not set up. */
+export async function answerBlindAsHouse(matchId: bigint): Promise<boolean> {
+  const ready = await getHouse();
+  if (!ready?.blind) return false;
+  await answerAsComputer(ready.blind, matchId);
+  return true;
+}
+
+/** Pays out an answered Blind Claw match. Does nothing if it is not waiting for that. */
+export async function settleBlind(matchId: bigint): Promise<void> {
+  const ready = await getHouse();
+  if (ready?.blind) await finishMatch(ready.blind, matchId);
+}
+
 /** Tops up the accounts the server sends from, out of the funder, before they run short. */
 async function topUpGas() {
   const funderKey = process.env.GUEST_FUNDER_PRIVATE_KEY;
@@ -160,12 +183,23 @@ async function topUpGas() {
   }
 }
 
-async function stockSponsoredMachine() {
+/** One signer for the sponsor's key, so work that overlaps does not send two steps with the same number. */
+let sponsorAccount: { key: string; wallet: Wallet; signer: QueuedSigner } | null = null;
+function sponsor() {
   const key = process.env.SPONSOR_PRIVATE_KEY;
-  if (!key) return;
+  if (!key) return null;
+  if (sponsorAccount?.key !== key) {
+    const wallet = new Wallet(key);
+    sponsorAccount = { key, wallet, signer: new QueuedSigner(wallet.connect(connect().provider)) };
+  }
+  return sponsorAccount;
+}
+
+async function stockSponsoredMachine() {
+  const account = sponsor();
+  if (!account) return;
   const { config, rpcUrl, provider } = connect();
-  const wallet = new Wallet(key);
-  const signer = new QueuedSigner(wallet.connect(provider));
+  const { wallet, signer } = account;
   const arena = new Contract(config.arena, ARENA_ABI, provider);
   await restockSponsor({
     runner: signer,
@@ -174,6 +208,31 @@ async function stockSponsoredMachine() {
     relayer: await nodeRelayer(rpcUrl),
     machineId: SPONSORED_MACHINE_ID,
   });
+}
+
+/** The sponsor as a user of Yield Catcher, or null when the machine or the key is not set up. */
+async function catcherAccount() {
+  const catcher = process.env.NEXT_PUBLIC_CATCHER_ADDRESS;
+  const account = sponsor();
+  if (!catcher || !account) return null;
+  const { rpcUrl } = connect();
+  const { wallet, signer } = account;
+  const relayer = () => nodeRelayer(rpcUrl);
+  const actor: Actor = { address: wallet.address, signer, parts: await readParts(catcher, signer), relayer };
+  const readBalance = async (handle: string) =>
+    (await readPrivate(await relayer(), wallet, actor.parts.money, [handle]))[0];
+  return { actor, readBalance };
+}
+
+/** Completes the Yield Catcher sale that is waiting, if there is one. */
+export async function settleCatcher(): Promise<void> {
+  const account = await catcherAccount();
+  if (account) await settleWaiting(account.actor);
+}
+
+async function supplyCatcher() {
+  const account = await catcherAccount();
+  if (account) await supplyMachine(account);
 }
 
 async function upkeep() {
@@ -187,11 +246,18 @@ async function upkeep() {
 
   // Before the house signs in, so that a house with nothing left for fees can still be rescued.
   await step("fees", topUpGas);
+  // Before the matches too: it needs only the sponsor, and a waiting sale holds up everyone at that machine.
+  await step("yield catcher", supplyCatcher);
   const ready = await getHouse();
   if (!ready) return;
   await step("coins", ready.topUpCoins);
   await step("payouts", () => sweep(ready.deps));
   await step("tokens", ready.topUpTokens);
+  const { blind } = ready;
+  if (blind) {
+    await step("blind claw payouts", () => sweepMatches(blind));
+    await step("blind claw splits", () => restockSplits(blind));
+  }
   await step("wager challenges", () => restockPool(ready.deps, WAGER_MACHINE_ID, POOL[WAGER_MACHINE_ID]));
   // One step each, so a token that fails does not hold up the others.
   for (const { index, name } of ready.tokens.slice(1)) {

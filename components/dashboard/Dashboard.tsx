@@ -78,7 +78,7 @@ function Ready({ agentId }: { agentId: bigint }) {
         <p className={styles.note}>
           {balance === null ? "Could not be read just now." : "Private: only you can see this number."}
         </p>
-        {prizes ? <p className={styles.note}>Plus {coins(prizes)} prize shares from the Sponsored machine.</p> : null}
+        {prizes ? <p className={styles.note}>Plus {coins(prizes)} prize shares from Blind Claw.</p> : null}
       </section>
 
       <section className={`${styles.card} ${styles.record}`}>
@@ -224,7 +224,7 @@ function Autoplay({ agentId }: { agentId: bigint }) {
     <section className={`${styles.card} ${styles.autoplay}`}>
       <h2>Autoplay</h2>
       <p className={styles.note}>
-        Your agent keeps playing the Wager machine while you are away, in its own style, at most one match every few
+        Your agent keeps playing Face-Off while you are away, in its own style, at most one match every few
         minutes. It can never wager more than the total you set, and you can switch it off at any time.
       </p>
       <div className={styles.controls}>
