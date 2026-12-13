@@ -9,6 +9,7 @@ import hre, { deployments, fhevm } from "hardhat";
 // The app's own ethers, so its classes recognize what they are handed.
 import { BrowserProvider, Contract, Wallet } from "../../node_modules/ethers";
 import { ARENA_ABI, COIN_ABI, REGISTRY_ABI } from "../../lib/chain/abi";
+import { readFunding } from "../../lib/chain/funding";
 import { readPrivate, type PrivateReader } from "../../lib/chain/private";
 import { QueuedSigner } from "../../lib/chain/signer";
 import { prizeTokenOf, readBalance, readStanding } from "../../lib/dashboard/chain";
@@ -78,8 +79,9 @@ describe("the app against the contracts", function () {
         sendFunds: async (to, value) => void (await (await funder.sendTransaction({ to, value })).wait()),
         claimFor: async (a) => void (await (await coin.claimFor(a)).wait()),
         registerFor: async (a) => void (await (await registry.registerAgentFor(a)).wait()),
+        funding: async () => ({ min: (await readFunding(provider)).min, amount: 10n ** 18n }),
       },
-      { amount: 10n ** 18n, minBalance: 10n ** 15n, perAddressPerDay: 9, perIpPerDay: 99, globalPerDay: 99 },
+      { perAddressPerDay: 9, perIpPerDay: 99, globalPerDay: 99 },
     );
     const join = async () => {
       const wallet = new Wallet(Wallet.createRandom().privateKey, provider);

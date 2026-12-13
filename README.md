@@ -21,8 +21,15 @@ Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet,
 - **Strength.** 100 points between grip (the chance of holding the bear) and a steady hand (who grabs first when both
   reach for the same bear).
 - **Winning.** The higher kind of bear wins. Equal kinds, or two empty claws, is a draw.
-- **Opponents.** A real player if one is waiting or has just been playing, otherwise the house.
+- **Opponents.** A real player if one is waiting or has just been playing, otherwise the house, a computer player
+  that keeps challenges ready. If a live match cannot be played at all, a practice match still runs in your browser.
 - **Autoplay.** Your agent can keep playing while you are away, in its own style, within a total you set.
+
+## Faucet
+
+`/faucet` hands out confidential test tokens in one click: CLAW and mock versions of ZAMA, USDC, USDT and WETH, the
+last four wrapped through the token wrappers listed in Zama's registry. They can go to your own account or to any
+other. None of them has any value.
 
 ## What stays private
 
@@ -85,10 +92,11 @@ In [`contracts/contracts`](contracts/contracts).
 | Contract | What it does |
 |---|---|
 | `ClawArena` | The machines, matches, encrypted resolution, payouts, public records and autoplay limits |
-| `Claw` | CLAW, a confidential (ERC-7984) token with a daily starter claim |
+| `Claw` | CLAW, a confidential (ERC-7984) token with a daily starter claim, which the house may repeat when low |
 | `AgentRegistry` | Agent identities (ERC-721) with an owner, an optional operator and an encrypted strategy |
 | `PrizeVault` | Holds the encrypted prize behind each Sponsored bear and splits entry fees 60/30/10 |
 | `PrizeShares` | Confidential wrapper over ERC-4626 vault shares, the prize token |
+| `TokenFaucet` | Mints, wraps and sends the test tokens and CLAW in one call |
 | `mocks/` | The test asset and vault behind the prizes |
 
 The arena's owner can add machines and name the vault once. It has no path to player funds. The arena may move a
@@ -105,7 +113,10 @@ A Next.js app in [`app`](app), [`components`](components) and [`lib`](lib).
   still aiming.
 - **Server routes.** `/api/guest/welcome` sets up accounts, `/api/house/answer` takes a waiting player's challenge,
   and `/api/keeper` pays out abandoned matches, refills the house's challenges and the prizes, and plays autoplay
-  turns. A scheduled job calls the keeper every five minutes.
+  turns. It also tops up the house's and the sponsor's fees from the funder, and the house's CLAW.
+- **Monitoring.** A scheduled job calls the keeper every five minutes, then `/api/health`, which fails when the house,
+  the funder or the sponsor is running low.
+- **Fees.** Top-ups follow what the network is charging, so a small funder sets up as many players as it can.
 
 ## Run it
 
@@ -133,12 +144,12 @@ To deploy your own copy to the test network:
 cd contracts
 npx hardhat vars set MNEMONIC
 npx hardhat vars set INFURA_API_KEY
-SPONSOR_ADDRESS=0x... npm run deploy:testnet
+SPONSOR_ADDRESS=0x... HOUSE_ADDRESS=0x... npm run deploy:testnet
 ```
 
-Copy the printed addresses into `.env.local`. `SPONSOR_ADDRESS` is the account that restocks the Sponsored machine;
-its key is `SPONSOR_PRIVATE_KEY`. Give it, the house and the funder a little test currency for fees. Never put the
-deployer's key on a web server.
+Copy the printed addresses into `.env.local`. `SPONSOR_ADDRESS` is the account that restocks the Sponsored machine
+(its key is `SPONSOR_PRIVATE_KEY`), and `HOUSE_ADDRESS` is the computer player (`HOUSE_PRIVATE_KEY`). Give the funder
+test currency for fees; the keeper passes some on to the other two. Never put the deployer's key on a web server.
 
 ## License
 

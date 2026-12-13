@@ -24,35 +24,51 @@ type TypedData = {
   message: { [name: string]: unknown };
 };
 
+export type PrivateValue = { handle: string; contractAddress: string };
+
 /**
- * Reads private values that the account has been granted, all held by one contract. The account signs, without any
- * prompt, a one-day permission to read them.
+ * Reads private values that the account has been granted, from one contract or several (ten at most). The account
+ * signs, without any prompt, a one-day permission to read them.
  */
-export async function readPrivate(
+export async function readPrivateValues(
+  relayer: PrivateReader,
+  wallet: Wallet,
+  wanted: PrivateValue[],
+): Promise<bigint[]> {
+  const contracts = [...new Set(wanted.map((value) => value.contractAddress))];
+  const keys = await relayer.generateKeypair();
+  const start = Math.floor(Date.now() / 1000);
+  const request = (await relayer.createEIP712(keys.publicKey, contracts, start, 1)) as TypedData;
+  const types = Object.fromEntries(Object.entries(request.types).filter(([name]) => name !== "EIP712Domain"));
+  const signature = await wallet.signTypedData(request.domain, types, request.message);
+
+  const values = await relayer.userDecrypt(
+    wanted,
+    keys.privateKey,
+    keys.publicKey,
+    signature.replace("0x", ""),
+    contracts,
+    wallet.address,
+    start,
+    1,
+  );
+  return wanted.map(({ handle }) => {
+    const value = values[handle];
+    if (typeof value !== "bigint") throw new Error("A private value could not be read");
+    return value;
+  });
+}
+
+/** Private values all held by one contract. */
+export function readPrivate(
   relayer: PrivateReader,
   wallet: Wallet,
   contract: string,
   handles: string[],
 ): Promise<bigint[]> {
-  const keys = await relayer.generateKeypair();
-  const start = Math.floor(Date.now() / 1000);
-  const request = (await relayer.createEIP712(keys.publicKey, [contract], start, 1)) as TypedData;
-  const types = Object.fromEntries(Object.entries(request.types).filter(([name]) => name !== "EIP712Domain"));
-  const signature = await wallet.signTypedData(request.domain, types, request.message);
-
-  const values = await relayer.userDecrypt(
+  return readPrivateValues(
+    relayer,
+    wallet,
     handles.map((handle) => ({ handle, contractAddress: contract })),
-    keys.privateKey,
-    keys.publicKey,
-    signature.replace("0x", ""),
-    [contract],
-    wallet.address,
-    start,
-    1,
   );
-  return handles.map((handle) => {
-    const value = values[handle];
-    if (typeof value !== "bigint") throw new Error("A private value could not be read");
-    return value;
-  });
 }

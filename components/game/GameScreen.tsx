@@ -37,7 +37,16 @@ function describe(result: MatchResult, live: boolean, theme: MachineTheme): { ti
   return { title: "A draw", detail: `Nobody came away with a better bear, so ${after}.` };
 }
 
-export function GameScreen({ source, theme = "wager" }: { source: GameSource; theme?: MachineTheme }) {
+export function GameScreen({
+  source,
+  theme = "wager",
+  onPractice,
+}: {
+  source: GameSource;
+  theme?: MachineTheme;
+  /** Offered when a live match cannot be played, so there is always someone to play against. */
+  onPractice?: () => void;
+}) {
   const [slot, setSlot] = useState<Slot | null>(null);
   const [grip, setGrip] = useState(70);
   const [wager, setWager] = useState<number>(DEFAULT_WAGER);
@@ -171,6 +180,11 @@ export function GameScreen({ source, theme = "wager" }: { source: GameSource; th
             <button type="button" className={styles.dropButton} onClick={() => setPhase({ name: "aim" })}>
               Try again
             </button>
+            {onPractice && (
+              <button type="button" className={styles.practiceLink} onClick={onPractice}>
+                Play a practice match instead
+              </button>
+            )}
           </div>
         )}
 

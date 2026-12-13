@@ -1,9 +1,9 @@
-import { Contract, Wallet, parseEther } from "ethers";
+import { Contract, Wallet } from "ethers";
 import { COIN_ABI, REGISTRY_ABI } from "@/lib/chain/abi";
 import { readChainConfig } from "@/lib/chain/config";
+import { readFunding } from "@/lib/chain/funding";
 import { QueuedSigner } from "@/lib/chain/signer";
 import { createProvider } from "@/lib/guest/chain";
-import { MIN_BALANCE } from "@/lib/guest/onboard";
 import { createWelcome } from "@/lib/guest/welcome";
 
 export const runtime = "nodejs";
@@ -27,11 +27,10 @@ function build() {
       sendFunds: async (address, amount) => void (await signer.sendTransaction({ to: address, value: amount })),
       claimFor: async (address) => void (await coin.claimFor(address)),
       registerFor: async (address) => void (await registry.registerAgentFor(address)),
+      funding: () => readFunding(provider),
     },
     {
-      amount: parseEther(process.env.GUEST_FUND_AMOUNT_ETH ?? "0.002"),
-      minBalance: MIN_BALANCE,
-      perAddressPerDay: 3,
+      perAddressPerDay: 5,
       perIpPerDay: 10,
       globalPerDay: 500,
     },

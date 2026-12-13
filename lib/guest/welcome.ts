@@ -15,15 +15,13 @@ export type WelcomeDeps = {
   sendFunds(address: string, amount: bigint): Promise<void>;
   claimFor(address: string): Promise<void>;
   registerFor(address: string): Promise<void>;
+  /** What an account needs for fees at today's prices, and what one top-up sends. */
+  funding(): Promise<{ min: bigint; amount: bigint }>;
   /** Milliseconds. */
   now?: () => number;
 };
 
 export type WelcomeLimits = {
-  /** Wei sent per top-up. */
-  amount: bigint;
-  /** An account at or above this balance is not topped up. */
-  minBalance: bigint;
   perAddressPerDay: number;
   perIpPerDay: number;
   globalPerDay: number;
@@ -49,12 +47,14 @@ export function createWelcome(deps: WelcomeDeps, limits: WelcomeLimits) {
   const recent = (list: number[] | undefined, at: number) => (list ?? []).filter((t) => at - t < DAY_MS);
 
   async function welcomeOnce(address: string, ip: string): Promise<WelcomeResult> {
-    const [balance, lastClaim, agent] = await Promise.all([
+    const [{ min, amount }, balance, lastClaim, agent] = await Promise.all([
+      deps.funding(),
       deps.getBalance(address),
       deps.lastClaim(address),
       deps.agentOf(address),
     ]);
-    const needsFunds = balance < limits.minBalance;
+    // Twice the minimum, so a browser that sees a slightly higher fee than this server is still topped up.
+    const needsFunds = balance < min * 2n;
     const needsCoins = lastClaim === 0n || now() / 1000 > Number(lastClaim) + CLAIM_COOLDOWN + 60;
     const needsAgent = agent === 0n;
     if (!needsFunds && !needsCoins && !needsAgent) return { status: "already" };
@@ -82,7 +82,7 @@ export function createWelcome(deps: WelcomeDeps, limits: WelcomeLimits) {
         sent++;
       };
       const steps = [];
-      if (needsFunds) steps.push(send(deps.sendFunds(address, limits.amount)));
+      if (needsFunds) steps.push(send(deps.sendFunds(address, amount)));
       if (needsCoins) steps.push(send(deps.claimFor(address)));
       if (needsAgent) steps.push(send(deps.registerFor(address)));
       const failed = (await Promise.allSettled(steps)).find((step) => step.status === "rejected");

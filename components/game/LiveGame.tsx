@@ -45,7 +45,7 @@ function ArenaGame({ machine }: { machine: MachineTheme }) {
   }, [source]);
 
   if (practicing) return <PracticeGame machine={machine} />;
-  if (source) return <GameScreen source={source} theme={machine} />;
+  if (source) return <GameScreen source={source} theme={machine} onPractice={() => setPracticing(true)} />;
 
   return (
     <div className={styles.setup}>

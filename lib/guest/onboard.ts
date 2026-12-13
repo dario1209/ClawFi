@@ -1,11 +1,5 @@
 import type { GuestChain } from "./chain";
 
-/**
- * Below this the account cannot be sure of paying for a match, so it asks for funds first. 0.001 ETH: a player's
- * steps in one match use under 4M gas, which this covers up to a fee of 0.25 gwei.
- */
-export const MIN_BALANCE = 1_000_000_000_000_000n;
-
 /** Starter coins can be collected again this long after the last time, in seconds. */
 export const CLAIM_COOLDOWN = 24 * 60 * 60;
 
@@ -42,7 +36,6 @@ export type OnboardOptions = {
   pollMs?: number;
   /** Give up after this many milliseconds. */
   timeoutMs?: number;
-  minBalance?: bigint;
   /** Seconds. */
   now?: () => number;
 };
@@ -57,9 +50,9 @@ export async function onboardGuest(options: OnboardOptions): Promise<Onboarded> 
   const { chain, setUp, onStep } = options;
   const pollMs = options.pollMs ?? 1500;
   const timeoutMs = options.timeoutMs ?? 90_000;
-  const minBalance = options.minBalance ?? MIN_BALANCE;
   const now = options.now ?? (() => Date.now() / 1000);
 
+  const minBalance = await chain.minBalance();
   const look = async () => {
     const [balance, lastClaim, agentId] = await Promise.all([chain.balance(), chain.lastClaim(), chain.agentId()]);
     return { agentId, lastClaim, playable: balance >= minBalance && lastClaim > 0n && agentId > 0n };

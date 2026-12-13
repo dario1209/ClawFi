@@ -8,7 +8,7 @@ const OTHERS = [
   "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
   "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
 ];
-const limits: WelcomeLimits = { amount: 30n, minBalance: 10n, perAddressPerDay: 2, perIpPerDay: 3, globalPerDay: 4 };
+const limits: WelcomeLimits = { perAddressPerDay: 2, perIpPerDay: 3, globalPerDay: 4 };
 
 function setup(state: Partial<{ balance: bigint; claimed: bigint; agent: bigint }> = {}) {
   let time = 1_000_000_000;
@@ -20,6 +20,7 @@ function setup(state: Partial<{ balance: bigint; claimed: bigint; agent: bigint 
     sendFunds: async (_, amount) => void sent.push(`funds:${amount}`),
     claimFor: async () => void sent.push("claim"),
     registerFor: async () => void sent.push("register"),
+    funding: async () => ({ min: 5n, amount: 30n }),
     now: () => time,
   };
   return { deps, sent, welcome: createWelcome(deps, limits), advance: (ms: number) => (time += ms) };

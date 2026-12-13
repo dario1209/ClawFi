@@ -1,12 +1,15 @@
 import { Contract, JsonRpcProvider } from "ethers";
 import { COIN_ABI, REGISTRY_ABI } from "../chain/abi";
 import type { ChainConfig } from "../chain/config";
+import { readFunding } from "../chain/funding";
 
 /** Everything setup needs to know about an account. All of it is read; a new player sends nothing. */
 export interface GuestChain {
   readonly address: string;
   /** Spendable balance for fees, in wei. */
   balance(): Promise<bigint>;
+  /** The least balance that is sure to cover a match at today's fees. */
+  minBalance(): Promise<bigint>;
   /** Timestamp of the last starter-coin claim, 0 if never. */
   lastClaim(): Promise<bigint>;
   /** The agent this account plays with, or 0. */
@@ -30,6 +33,7 @@ export function ethersGuestChain(address: string, provider: JsonRpcProvider, con
   return {
     address,
     balance: () => provider.getBalance(address),
+    minBalance: async () => (await readFunding(provider)).min,
     lastClaim: async () => (await coin.lastClaim(address)) as bigint,
     agentId: async () => (await registry.agentOf(address)) as bigint,
   };

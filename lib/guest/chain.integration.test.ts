@@ -4,9 +4,10 @@ import { Contract, JsonRpcProvider, Wallet, parseEther } from "ethers";
 import { describe, expect, it } from "vitest";
 import { COIN_ABI, REGISTRY_ABI } from "../chain/abi";
 import type { ChainConfig } from "../chain/config";
+import { readFunding } from "../chain/funding";
 import { QueuedSigner } from "../chain/signer";
 import { createProvider, ethersGuestChain } from "./chain";
-import { MIN_BALANCE, onboardGuest } from "./onboard";
+import { onboardGuest } from "./onboard";
 import { memoryStore } from "./storage";
 import { loadOrCreateGuest } from "./wallet";
 import { createWelcome } from "./welcome";
@@ -53,8 +54,9 @@ describe.skipIf(!enabled)("guest setup against a local chain", () => {
         sendFunds: async (address, value) => void (await signer.sendTransaction({ to: address, value })),
         claimFor: async (address) => void (await coin.claimFor(address)),
         registerFor: async (address) => void (await registry.registerAgentFor(address)),
+        funding: async () => ({ min: (await readFunding(provider)).min, amount: parseEther("1") }),
       },
-      { amount: parseEther("1"), minBalance: MIN_BALANCE, perAddressPerDay: 9, perIpPerDay: 9, globalPerDay: 9 },
+      { perAddressPerDay: 9, perIpPerDay: 9, globalPerDay: 9 },
     );
 
     const { wallet } = loadOrCreateGuest(memoryStore());

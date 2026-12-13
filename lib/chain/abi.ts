@@ -13,6 +13,7 @@ export const REGISTRY_ABI = [
 export const COIN_ABI = [
   "function claim()",
   "function claimFor(address account)",
+  "function house() view returns (address)",
   "function lastClaim(address account) view returns (uint256)",
   "function confidentialBalanceOf(address account) view returns (bytes32)",
   "function setOperator(address operator, uint48 until)",
@@ -42,6 +43,20 @@ export const ARENA_ABI = [
   "function autoplayOf(uint256 agentId) view returns (tuple(address owner, address operator, uint48 until, uint48 nextAt, bytes32 perMatch, bytes32 remaining, bytes32 style))",
   "event MatchOpened(uint256 indexed matchId, uint8 indexed machineId, uint256 indexed agentA)",
   "event MatchAnswered(uint256 indexed matchId, uint256 indexed agentB, bytes32 outcome, bytes32 capturedSlot)",
+] as const;
+
+export const FAUCET_ABI = [
+  "function drip(address to)",
+  "function wrappers() view returns (address[])",
+  "function amountOf(address wrapper) view returns (uint256)",
+] as const;
+
+/** A confidential token, and the public one it wraps. */
+export const WRAPPER_ABI = [
+  "function symbol() view returns (string)",
+  "function decimals() view returns (uint8)",
+  "function rate() view returns (uint256)",
+  "function confidentialBalanceOf(address account) view returns (bytes32)",
 ] as const;
 
 export const VAULT_ABI = [

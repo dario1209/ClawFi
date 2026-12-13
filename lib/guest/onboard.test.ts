@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { GuestChain } from "./chain";
-import { CLAIM_COOLDOWN, MIN_BALANCE, onboardGuest, OnboardError, type OnboardStep } from "./onboard";
+import { CLAIM_COOLDOWN, onboardGuest, OnboardError, type OnboardStep } from "./onboard";
 
 const NOW = 1_000_000;
+const MIN_BALANCE = 1000n;
 
 function fakeChain(initial: Partial<{ balance: bigint; claimed: bigint; agent: bigint }> = {}) {
   const state = { balance: 0n, claimed: 0n, agent: 0n, ...initial };
@@ -10,6 +11,7 @@ function fakeChain(initial: Partial<{ balance: bigint; claimed: bigint; agent: b
   const chain: GuestChain = {
     address: "0x00000000000000000000000000000000000000a1",
     balance: async () => state.balance,
+    minBalance: async () => MIN_BALANCE,
     lastClaim: async () => state.claimed,
     agentId: async () => state.agent,
   };

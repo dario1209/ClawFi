@@ -1,7 +1,8 @@
 import { createInstance, SepoliaConfig } from "@zama-fhe/relayer-sdk/node";
-import { Contract, Wallet } from "ethers";
+import { Contract, Wallet, ZeroHash } from "ethers";
 import { ARENA_ABI, COIN_ABI, REGISTRY_ABI } from "../chain/abi";
 import { readChainConfig } from "../chain/config";
+import { readFunding } from "../chain/funding";
 import { readPrivate, type PrivateReader } from "../chain/private";
 import { QueuedSigner } from "../chain/signer";
 import { opponentMove } from "../game/practice";
@@ -18,6 +19,10 @@ import { answerChallenge, restockPool, sweep, type HouseDeps } from "./turn";
 const HOUSE_WAGER = BigInt(Math.max(...WAGERS)) * COIN_UNIT;
 /** How many challenges the house keeps waiting on each machine. */
 const POOL = { [WAGER_MACHINE_ID]: 3, [SPONSORED_MACHINE_ID]: 2 };
+/** The house collects more CLAW when it holds less than this. */
+const HOUSE_RESERVE = 500n * COIN_UNIT;
+/** The house and the sponsor send far more than a player, so they are kept at this many times a player's minimum. */
+const SERVER_FLOAT = 20n;
 
 /** The house's public address, or null when no house is configured. */
 export function houseAddress(): string | null {
@@ -69,10 +74,14 @@ async function openHouse(key: string) {
     pickMove: opponentMove,
   };
 
-  /** Starter coins can be claimed again each day, which keeps the house able to cover wagers. */
+  /** Keeps enough CLAW to cover wagers. The arena's token lets the house claim as often as it needs. */
   async function topUpCoins() {
-    if (Date.now() / 1000 < Number(await coin.lastClaim(wallet.address)) + CLAIM_COOLDOWN + 60) return;
-    await send(signer, () => coin.claim()).catch((error) => console.warn("the house could not claim coins", error));
+    const handle = (await coin.confidentialBalanceOf(wallet.address)) as string;
+    const [held] = handle === ZeroHash ? [0n] : await readPrivate(instance, wallet, config.coin, [handle]);
+    if (held >= HOUSE_RESERVE) return;
+    const named = ((await coin.house()) as string).toLowerCase() === wallet.address.toLowerCase();
+    if (!named && Date.now() / 1000 < Number(await coin.lastClaim(wallet.address)) + CLAIM_COOLDOWN + 60) return;
+    await send(signer, () => coin.claim());
   }
 
   const arena = new Contract(config.arena, ARENA_ABI, signer);
@@ -119,6 +128,22 @@ export async function answerAsHouse(matchId: bigint): Promise<boolean> {
   return true;
 }
 
+/** Tops up the accounts the server sends from, out of the funder, before they run short. */
+async function topUpGas() {
+  const funderKey = process.env.GUEST_FUNDER_PRIVATE_KEY;
+  if (!funderKey) return;
+  const { provider } = connect();
+  const funder = new QueuedSigner(new Wallet(funderKey, provider));
+  const { min } = await readFunding(provider);
+  for (const key of [process.env.HOUSE_PRIVATE_KEY, process.env.SPONSOR_PRIVATE_KEY]) {
+    if (!key) continue;
+    const address = new Wallet(key).address;
+    const held = await provider.getBalance(address);
+    if (held >= min * SERVER_FLOAT) continue;
+    await (await funder.sendTransaction({ to: address, value: min * SERVER_FLOAT * 2n - held })).wait();
+  }
+}
+
 async function stockSponsoredMachine() {
   const key = process.env.SPONSOR_PRIVATE_KEY;
   if (!key) return;
@@ -136,8 +161,6 @@ async function stockSponsoredMachine() {
 }
 
 async function upkeep() {
-  const ready = await getHouse();
-  if (!ready) return;
   const step = async (name: string, work: () => Promise<unknown>) => {
     try {
       await work();
@@ -146,6 +169,10 @@ async function upkeep() {
     }
   };
 
+  // Before the house signs in, so that a house with nothing left for fees can still be rescued.
+  await step("fees", topUpGas);
+  const ready = await getHouse();
+  if (!ready) return;
   await step("coins", ready.topUpCoins);
   await step("payouts", () => sweep(ready.deps));
   await step("wager challenges", () => restockPool(ready.deps, WAGER_MACHINE_ID, POOL[WAGER_MACHINE_ID]));
@@ -174,4 +201,20 @@ export function keepUp(): Promise<void> {
       await upkeep();
     } while (again);
   })().finally(() => (running = null)));
+}
+
+export type Health = { ok: boolean; house: boolean; funder: boolean; sponsor: boolean };
+
+/** Whether the computer opponent and new-player setup can keep going. Only yes or no, never amounts. */
+export async function checkHealth(): Promise<Health> {
+  const { provider } = connect();
+  const { min, amount } = await readFunding(provider);
+  const holds = async (key: string | undefined, least: bigint) =>
+    Boolean(key) && (await provider.getBalance(new Wallet(key!).address)) >= least;
+  const [house, funder, sponsor] = await Promise.all([
+    holds(process.env.HOUSE_PRIVATE_KEY, min * 4n),
+    holds(process.env.GUEST_FUNDER_PRIVATE_KEY, amount * 25n), // room for 25 more new players
+    holds(process.env.SPONSOR_PRIVATE_KEY, min * 4n),
+  ]);
+  return { ok: house && funder && sponsor, house, funder, sponsor };
 }

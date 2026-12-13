@@ -3,7 +3,7 @@ import { QueuedSigner } from "../chain/signer";
 import type { GameSource } from "../game/source";
 import { createProvider } from "../guest/chain";
 import { requestGuestSetup } from "../guest/client";
-import { MIN_BALANCE } from "../guest/onboard";
+import { readFunding } from "../chain/funding";
 import { browserStore } from "../guest/storage";
 import { loadOrCreateGuest } from "../guest/wallet";
 import { ethersArena } from "./arena";
@@ -45,6 +45,19 @@ function openAccount() {
 let account: ReturnType<typeof openAccount> | null = null;
 export const browserAccount = () => (account ??= openAccount());
 
+/** Tops the account up, through the server, when it could not be sure of paying for what comes next. */
+export async function ensureFunds(): Promise<void> {
+  const { provider, wallet } = browserAccount();
+  const { min } = await readFunding(provider);
+  if ((await provider.getBalance(wallet.address)) >= min) return;
+  await requestGuestSetup(wallet.address);
+  for (let tries = 0; tries < 40; tries++) {
+    if ((await provider.getBalance(wallet.address)) >= min) return;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw new Error("The account could not be topped up");
+}
+
 /** Everything this account sends goes through here, one match or setting at a time. */
 let last: Promise<unknown> = Promise.resolve();
 export function inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -77,7 +90,7 @@ function oneAtATime(source: GameSource): GameSource {
 }
 
 function openSource(agentId: bigint, machineId: number): GameSource {
-  const { config, provider, wallet, signer } = browserAccount();
+  const { config, wallet, signer } = browserAccount();
   // Start loading the encryption library now, so the first match does not wait for it.
   void browserRelayer(config.rpcUrl).catch((error) => console.warn("relayer not ready yet", error));
   const arena = ethersArena(signer, config.arena);
@@ -93,13 +106,7 @@ function openSource(agentId: bigint, machineId: number): GameSource {
     pending: pendingMatches(browserStore()),
     ensureFunds: async () => {
       house = await readHouseAddress();
-      if ((await provider.getBalance(wallet.address)) >= MIN_BALANCE) return;
-      await requestGuestSetup(wallet.address);
-      for (let tries = 0; tries < 40; tries++) {
-        if ((await provider.getBalance(wallet.address)) >= MIN_BALANCE) return;
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-      }
-      throw new Error("The account could not be topped up");
+      await ensureFunds();
     },
     house: {
       get address() {

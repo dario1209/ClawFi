@@ -13,3 +13,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: curl --fail --silent --show-error --max-time 30 -X POST https://clawfi.vercel.app/api/keeper
+      # Fails, so the repository owner is told, when the computer opponent or new-player setup is running low.
+      - run: sleep 60 && curl --fail-with-body --silent --show-error --max-time 30 https://clawfi.vercel.app/api/health
