@@ -3,7 +3,7 @@ import { ARENA_ABI } from "../chain/abi";
 import { readPrivate } from "../chain/private";
 import { send } from "../match/arena";
 import { browserRelayer } from "../match/browser";
-import { COIN_UNIT } from "../match/live";
+import { TOKEN_UNIT } from "../match/tokens";
 import { sealAutoplay } from "../match/relayer";
 import { browserAccount, inTurn } from "../match/session";
 import { PERSONALITIES, type Personality } from "./policy";
@@ -29,7 +29,7 @@ export async function readAutoplay(agentId: bigint): Promise<AutoplayStatus> {
 
   const relayer = await browserRelayer(config.rpcUrl);
   const [remaining] = await readPrivate(relayer, browserAccount().wallet, config.arena, [set.remaining as string]);
-  return { on: true, left: remaining / COIN_UNIT, until: new Date(until) };
+  return { on: true, left: remaining / TOKEN_UNIT, until: new Date(until) };
 }
 
 /**
@@ -50,8 +50,8 @@ export async function startAutoplay(
     relayer,
     config.arena,
     browserAccount().wallet.address,
-    BigInt(plan.wager) * COIN_UNIT,
-    BigInt(plan.limit) * COIN_UNIT,
+    BigInt(plan.wager) * TOKEN_UNIT,
+    BigInt(plan.limit) * TOKEN_UNIT,
     PERSONALITIES.indexOf(plan.personality),
   );
   const until = Math.floor(Date.now() / 1000) + DAYS * 24 * 60 * 60;

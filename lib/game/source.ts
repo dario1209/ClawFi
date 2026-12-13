@@ -13,6 +13,18 @@ export type MatchResult = {
  */
 export type MatchProgress = "placing-wager" | "locking-in" | "waiting-for-opponent" | "working-out-result";
 
+/** Something a player can wager, and the amounts on offer in it. */
+export type StakeChoice = { index: number; name: string; wagers: readonly number[] };
+
+/** The tokens a player can choose to wager, on a machine that offers a choice. */
+export type Stakes = {
+  list(): Promise<StakeChoice[]>;
+  /** The player's own balance of one, in whole tokens. Only they can read it. */
+  balance(token: number): Promise<number>;
+  /** Gives the player more test tokens. Missing when there is nowhere to get them from. */
+  topUp?(): Promise<void>;
+};
+
 /**
  * Where a match comes from. The game screen only knows this shape, so the same screen plays a practice match
  * today and a match on the live arena once that source exists.
@@ -24,14 +36,17 @@ export type GameSource = {
   /** "practice" matches stake nothing and use a scripted opponent. "live" ones are real. */
   readonly kind: "practice" | "live";
   /** Gets a move ready before it is dropped, so the drop itself has less to wait for. */
-  prepare?(move: Move, wager: number): void;
+  prepare?(move: Move, wager: number, token?: number): void;
+  stakes?: Stakes;
   /** Finishes matches left unfinished by an earlier visit. */
   tidy?(): Promise<void>;
   play(
     move: Move,
     onProgress: (progress: MatchProgress) => void,
     signal: AbortSignal,
-    /** In whole CLAW. Practice matches stake nothing and ignore it. */
+    /** In whole tokens. Practice matches stake nothing and ignore it. */
     wager?: number,
+    /** Which token, as `stakes` numbers them. CLAW when left out. */
+    token?: number,
   ): Promise<MatchResult>;
 };

@@ -40,7 +40,7 @@ describe("deploy script", function () {
     const coin = await deployments.deploy("Claw", { from: deployer.address });
     await deployments.deploy("ClawArena", {
       from: deployer.address,
-      args: [registry.address, coin.address, DECRYPT_TIMEOUT],
+      args: [registry.address, coin.address, [], DECRYPT_TIMEOUT],
     });
     const before = await arena();
     expect(await before.machineCount()).to.eq(0n);

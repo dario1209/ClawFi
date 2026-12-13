@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Machine, type MachineTheme, type Scene } from "@/components/machine/Machine";
 import { BEARS, BUDGET, TIER_NAMES, type Move, type Slot } from "@/lib/game/rules";
 import type { GameSource, MatchProgress, MatchResult } from "@/lib/game/source";
-import { DEFAULT_WAGER, MachineClosedError, WAGERS } from "@/lib/match/live";
+import { DEFAULT_WAGER, MachineClosedError } from "@/lib/match/live";
+import { wagerOptions } from "@/lib/match/tokens";
 import { MoveControls } from "./MoveControls";
+import { useStakes } from "./useStakes";
 import styles from "./game.module.css";
 
 type Phase =
@@ -54,6 +56,19 @@ export function GameScreen({
   const [closed, setClosed] = useState<string | null>(null);
   const running = useRef<AbortController | null>(null);
   const live = source.kind === "live";
+  const stakes = useStakes(source.stakes, phase.name === "aim");
+  const token = stakes.token;
+  const chosen = stakes.choices?.find((choice) => choice.index === token);
+  const tokenName = chosen?.name ?? "CLAW";
+  const options = chosen?.wagers ?? wagerOptions(tokenName);
+  // A wager that cannot be covered would move nothing and be played for an empty pot, so it is not let through.
+  const short = stakes.held !== null && stakes.held < wager ? tokenName : undefined;
+
+  const chooseToken = (index: number) => {
+    stakes.setToken(index);
+    const next = stakes.choices?.find((choice) => choice.index === index);
+    if (next) setWager(next.wagers[1]);
+  };
 
   // A match in flight is dropped if the player leaves the screen.
   useEffect(() => () => running.current?.abort(), []);
@@ -61,18 +76,25 @@ export function GameScreen({
   // Seal the choice once it has stopped changing, so it is ready by the time the claw drops.
   useEffect(() => {
     if (phase.name !== "aim" || slot === null || !source.prepare) return;
-    const timer = setTimeout(() => source.prepare?.({ slot, grip, precision: BUDGET - grip }, wager), 700);
+    const move: Move = { slot, grip, precision: BUDGET - grip };
+    const timer = setTimeout(() => source.prepare?.(move, wager, token), 700);
     return () => clearTimeout(timer);
-  }, [phase.name, slot, grip, wager, source]);
+  }, [phase.name, slot, grip, wager, token, source]);
 
   const drop = useCallback(() => {
-    if (slot === null) return;
+    if (slot === null || short) return;
     const move: Move = { slot, grip, precision: BUDGET - grip };
     const controller = new AbortController();
     running.current = controller;
     setPhase({ name: "locked", move, progress: live ? "placing-wager" : "waiting-for-opponent" });
     source
-      .play(move, (progress) => setPhase((c) => (c.name === "locked" ? { ...c, progress } : c)), controller.signal, wager)
+      .play(
+        move,
+        (progress) => setPhase((c) => (c.name === "locked" ? { ...c, progress } : c)),
+        controller.signal,
+        wager,
+        token,
+      )
       .then((result) => {
         if (!controller.signal.aborted) setPhase({ name: "reveal", move, result, announced: false });
       })
@@ -82,7 +104,7 @@ export function GameScreen({
         setClosed(error instanceof MachineClosedError ? error.message : null);
         setPhase({ name: "failed" });
       });
-  }, [slot, grip, wager, live, source]);
+  }, [slot, grip, wager, token, short, live, source]);
 
   const revealed = useCallback(
     () => setPhase((current) => (current.name === "reveal" ? { ...current, announced: true } : current)),
@@ -136,7 +158,23 @@ export function GameScreen({
             onSlot={setSlot}
             onGrip={setGrip}
             onDrop={drop}
-            stake={live && theme === "wager" ? { options: WAGERS, value: wager, onChange: setWager } : undefined}
+            short={short}
+            stake={
+              live && theme === "wager"
+                ? {
+                    name: tokenName,
+                    options,
+                    value: wager,
+                    onChange: setWager,
+                    tokens: stakes.choices,
+                    token,
+                    onToken: chooseToken,
+                    held: stakes.held,
+                    onTopUp: stakes.topUp,
+                    toppingUp: stakes.toppingUp,
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -174,7 +212,7 @@ export function GameScreen({
             <p>
               {closed ??
                 (live
-                  ? "Your CLAW is safe. An unfinished match is completed or refunded when you next play."
+                  ? "Your tokens are safe. An unfinished match is completed or refunded when you next play."
                   : "Nothing was lost. Give it another go.")}
             </p>
             <button type="button" className={styles.dropButton} onClick={() => setPhase({ name: "aim" })}>

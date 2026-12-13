@@ -24,6 +24,8 @@ export type MatchInfo = {
   agentB: bigint;
   ownerA: string;
   ownerB: string;
+  /** What is wagered: a position in the arena's token list, 0 for CLAW. */
+  token: number;
 };
 
 /** The handles of the two values that become public once a match is answered. */
@@ -39,8 +41,11 @@ export class TakenError extends Error {
 
 /** Everything a match needs from the arena, so the match flow can be tested without a chain. */
 export interface Arena {
-  /** Posts a challenge. `sealed` holds the stake and move on a Wager machine, the move alone on a Vault one. */
-  open(machineId: number, agentId: bigint, sealed: Sealed): Promise<bigint>;
+  /**
+   * Posts a challenge. `sealed` holds the stake and move on a Wager machine, the move alone on a Vault one. `token`
+   * is what both sides of a Wager match will put up.
+   */
+  open(machineId: number, agentId: bigint, sealed: Sealed, token?: number): Promise<bigint>;
   /** Answers a challenge, which computes the result. Throws `TakenError` if someone got there first. */
   answer(matchId: bigint, agentId: bigint, sealed: Sealed): Promise<ResultHandles>;
   /** Answers a challenge for an agent on autoplay. Only its autoplay operator may. */
@@ -133,6 +138,7 @@ export function ethersArena(runner: ContractRunner, address: string): Arena {
       agentB: found.agentB as bigint,
       ownerA: found.ownerA as string,
       ownerB: found.ownerB as string,
+      token: Number(found.token),
     };
   };
 
@@ -156,10 +162,10 @@ export function ethersArena(runner: ContractRunner, address: string): Arena {
   };
 
   return {
-    open: async (machineId, agentId, { handles, proof }) => {
+    open: async (machineId, agentId, { handles, proof }, token = 0) => {
       const receipt = await send(runner, () =>
         handles.length === 4
-          ? arena.open(machineId, agentId, handles[0], move(handles.slice(1)), proof)
+          ? arena.open(machineId, agentId, token, handles[0], move(handles.slice(1)), proof)
           : arena.openVault(machineId, agentId, move(handles), proof),
       );
       for (const log of receipt.logs) {

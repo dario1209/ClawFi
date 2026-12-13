@@ -11,6 +11,7 @@ export function MoveControls({
   onGrip,
   onDrop,
   stake,
+  short,
 }: {
   slot: Slot | null;
   grip: number;
@@ -18,7 +19,22 @@ export function MoveControls({
   onGrip: (grip: number) => void;
   onDrop: () => void;
   /** Present when the match is played for a wager. */
-  stake?: { options: readonly number[]; value: number; onChange: (value: number) => void };
+  stake?: {
+    name: string;
+    options: readonly number[];
+    value: number;
+    onChange: (value: number) => void;
+    /** What can be wagered. Missing until it is known, and then only CLAW is offered. */
+    tokens?: readonly { index: number; name: string }[];
+    token: number;
+    onToken: (index: number) => void;
+    /** The player's balance, or null while it is not known. */
+    held: number | null;
+    onTopUp?: () => void;
+    toppingUp: boolean;
+  };
+  /** The name of the token the player does not hold enough of for this wager. */
+  short?: string;
 }) {
   const precision = BUDGET - grip;
   const chance = slot === null ? null : Math.round(grabChance(slot, grip) * 100);
@@ -94,6 +110,20 @@ export function MoveControls({
       {stake && (
         <fieldset className={styles.field}>
           <legend className={styles.legend}>Your secret wager</legend>
+          {stake.tokens && stake.tokens.length > 1 && (
+            <select
+              className={styles.tokenSelect}
+              aria-label="Token to wager"
+              value={stake.token}
+              onChange={(event) => stake.onToken(Number(event.target.value))}
+            >
+              {stake.tokens.map((token) => (
+                <option key={token.index} value={token.index}>
+                  {token.name}
+                </option>
+              ))}
+            </select>
+          )}
           <div className={styles.stakeChoices}>
             {stake.options.map((option) => (
               <label key={option} className={styles.choice}>
@@ -107,16 +137,27 @@ export function MoveControls({
                 />
                 <span className={styles.face}>
                   <strong>{option}</strong>
-                  <small>CLAW</small>
+                  <small>{stake.name}</small>
                 </span>
               </label>
             ))}
           </div>
+          {stake.held !== null && (
+            <p className={styles.hint}>
+              {short ? "Not enough for this wager. " : ""}You hold {stake.held.toLocaleString("en-US")} {stake.name}.
+              Only you can see this.
+            </p>
+          )}
+          {short && stake.onTopUp && (
+            <button type="button" className={styles.topUp} disabled={stake.toppingUp} onClick={stake.onTopUp}>
+              {stake.toppingUp ? "Pouring…" : "Get free test tokens"}
+            </button>
+          )}
         </fieldset>
       )}
 
-      <button type="submit" className={styles.dropButton} disabled={slot === null}>
-        {slot === null ? "Pick a bear first" : "Drop the claw"}
+      <button type="submit" className={styles.dropButton} disabled={slot === null || Boolean(short)}>
+        {slot === null ? "Pick a bear first" : short ? `Not enough ${short}` : "Drop the claw"}
       </button>
     </form>
   );

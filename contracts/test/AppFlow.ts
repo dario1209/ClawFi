@@ -101,7 +101,7 @@ describe("the app against the contracts", function () {
       arenaAddress: config.arena,
       arena: ethersArena(houseSigner, config.arena),
       relayer,
-      wager: 25n * COIN,
+      wager: () => 25n * COIN,
       pickMove: () => ({ slot: 1, grip: 0, precision: 0 }), // never grabs, so results are certain
     };
     expect(await restockPool(houseDeps, 0, 3)).to.eq(3);

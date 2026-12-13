@@ -40,7 +40,7 @@ export function fakeArena() {
     };
 
     return {
-      open: async (machineId, agentId) => {
+      open: async (machineId, agentId, _sealed, token = 0) => {
         const id = ++next;
         matches.set(id, {
           machineId,
@@ -53,6 +53,7 @@ export function fakeArena() {
           agentB: 0n,
           ownerA: addressOf(agentId),
           ownerB: ZERO,
+          token,
         });
         calls.push(`open:${agent}`);
         return id;

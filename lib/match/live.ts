@@ -6,11 +6,9 @@ import { readLobby } from "./lobby";
 import { chooseOpponent } from "./matchmaking";
 import { finish, tidyMatches, type PendingMatches } from "./pending";
 import { reveal, sealEntry, type Relayer, type Revealed, type Sealed } from "./relayer";
+import { toUnits } from "./tokens";
 
-/** Wagers a player can choose, in whole CLAW. The house always puts up the largest, so each is matched in full. */
-export const WAGERS = [5, 10, 25] as const;
 export const DEFAULT_WAGER = 10;
-export const COIN_UNIT = 1_000_000n;
 
 /** The match could not start, for a reason worth telling the player. */
 export class MachineClosedError extends Error {
@@ -39,6 +37,8 @@ export type LiveDeps = {
   pending: PendingMatches;
   /** Makes sure the player can still pay for the steps of one match. */
   ensureFunds: () => Promise<void>;
+  /** Lets the arena move a token other than CLAW, which the player only has to do once. */
+  approve?: (token: number) => Promise<void>;
   house: House;
   /** Told about each result as soon as it is known. */
   onResult?: (matchId: bigint, result: MatchResult) => void;
@@ -80,7 +80,7 @@ export function createLiveSource(deps: LiveDeps): GameSource {
     if (ready?.key === key) return ready;
     const entry = deps
       .relayer()
-      .then((r) => sealEntry(r, arenaAddress, player, move, staked ? BigInt(wager) * COIN_UNIT : undefined));
+      .then((r) => sealEntry(r, arenaAddress, player, move, staked ? toUnits(wager) : undefined));
     const next = { key, entry };
     // A failure is reported where the value is used, and the next attempt starts afresh.
     entry.catch(() => {
@@ -92,11 +92,12 @@ export function createLiveSource(deps: LiveDeps): GameSource {
   /** Posts a challenge and waits for someone to take it: a real player for a while, then the house. */
   async function post(
     entry: Sealed,
+    token: number,
     waitForRival: boolean,
     step: (progress: MatchProgress) => void,
     signal: AbortSignal,
   ): Promise<Played> {
-    const matchId = await arena.open(machineId, agentId, entry);
+    const matchId = await arena.open(machineId, agentId, entry, token);
     pending.add(matchId);
     step("waiting-for-opponent");
 
@@ -126,6 +127,7 @@ export function createLiveSource(deps: LiveDeps): GameSource {
   /** Finds an opponent and gets the match answered, one way or the other. */
   async function meet(
     entry: Sealed,
+    token: number,
     step: (progress: MatchProgress) => void,
     signal: AbortSignal,
   ): Promise<Played> {
@@ -133,11 +135,11 @@ export function createLiveSource(deps: LiveDeps): GameSource {
     timeout ??= await arena.decryptTimeout();
     for (;;) {
       signal.throwIfAborted();
-      const lobby = await readLobby(arena, machineId, timeout);
+      const lobby = await readLobby(arena, machineId, timeout, token);
       const choice = chooseOpponent({ ...lobby, me: player, house: house.address, now: now(), skip: taken });
       if (choice.kind === "post" || taken.size >= TRIES) {
         step("locking-in");
-        return post(entry, choice.kind === "post" && choice.waitForRival, step, signal);
+        return post(entry, token, choice.kind === "post" && choice.waitForRival, step, signal);
       }
 
       step("locking-in");
@@ -182,20 +184,26 @@ export function createLiveSource(deps: LiveDeps): GameSource {
 
   return {
     kind: "live",
-    prepare: (move, wager) => void seal(move, wager),
-    async play(move: Move, onProgress, signal, wager = DEFAULT_WAGER): Promise<MatchResult> {
+    prepare: (move, wager, token = 0) => {
+      void seal(move, wager);
+      // Asked for early, so the drop does not wait on it. A failure is met again when the claw drops.
+      if (staked && token !== 0) void deps.approve?.(token).catch(() => undefined);
+    },
+    async play(move: Move, onProgress, signal, wager = DEFAULT_WAGER, token = 0): Promise<MatchResult> {
       onProgress("placing-wager");
       const sealed = seal(move, wager);
       ready = null; // each match seals anew
       // The Sponsored machine stays busy until the last match is paid out.
       if (!staked) await finishing;
       await deps.ensureFunds();
+      const asset = staked ? token : 0;
+      if (asset !== 0) await deps.approve?.(asset);
       const relayer = await deps.relayer();
 
       try {
         const entry = await sealed.entry;
         signal.throwIfAborted();
-        const played = await meet(entry, onProgress, signal);
+        const played = await meet(entry, asset, onProgress, signal);
 
         onProgress("working-out-result");
         const revealed = await reveal(relayer, played.handles.outcome, played.handles.capturedSlot);

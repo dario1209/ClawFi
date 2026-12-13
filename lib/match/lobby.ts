@@ -8,11 +8,12 @@ const WAITING = 30;
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 
-/** What is waiting on a machine, and who has played lately. Nothing here is private. */
+/** What is waiting on a machine in one token, and who has played with it lately. Nothing here is private. */
 export async function readLobby(
   arena: Arena,
   machineId: number,
   decryptTimeout: number,
+  token = 0,
 ): Promise<{ waiting: Challenge[]; recent: Sighting[] }> {
   const [ids, count] = await Promise.all([arena.waiting(machineId), arena.count()]);
   const newest: bigint[] = [];
@@ -23,8 +24,10 @@ export async function readLobby(
     Promise.all(newest.map((id) => arena.info(id))),
   ]);
   return {
-    waiting: open.map(({ matchId, info }) => ({ matchId, owner: info.ownerA })),
-    recent: latest.map((info) => ({
+    waiting: open
+      .filter(({ info }) => info.token === token)
+      .map(({ matchId, info }) => ({ matchId, owner: info.ownerA })),
+    recent: latest.filter((info) => info.token === token).map((info) => ({
       owners: [info.ownerA, info.ownerB].filter((owner) => owner !== ZERO),
       // An answered match's deadline is set from the moment it was answered.
       at: info.deadline > 0 ? info.deadline - decryptTimeout : info.openedAt,
