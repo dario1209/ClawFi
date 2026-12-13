@@ -1,7 +1,15 @@
 import type { Move, Slot } from "../game/rules";
 import { SLOTS } from "../game/rules";
-import type { GameSource, MatchProgress, MatchResult } from "../game/source";
-import { SPONSORED_MACHINE_ID, Status, TakenError, type Arena, type ResultHandles } from "./arena";
+import type { GameSource, MatchProgress, MatchResult, Rival } from "../game/source";
+import {
+  AUTOPLAY_GAP,
+  SPONSORED_MACHINE_ID,
+  Status,
+  TakenError,
+  type Arena,
+  type MatchInfo,
+  type ResultHandles,
+} from "./arena";
 import { readLobby } from "./lobby";
 import { chooseOpponent } from "./matchmaking";
 import { finish, tidyMatches, type PendingMatches } from "./pending";
@@ -57,7 +65,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** How many taken challenges are passed over before posting one instead. */
 const TRIES = 3;
 
-type Played = { matchId: bigint; side: "A" | "B"; vsHouse: boolean; handles: ResultHandles };
+type Played = { matchId: bigint; side: "A" | "B"; rival: Rival; handles: ResultHandles };
 
 /** A match on the live arena, against another player when there is one and the house when there is not. */
 export function createLiveSource(deps: LiveDeps): GameSource {
@@ -89,6 +97,27 @@ export function createLiveSource(deps: LiveDeps): GameSource {
     return (ready = next);
   }
 
+  /**
+   * Who took a challenge this player posted. An autoplay answer leaves a mark: it books the agent's next turn from
+   * the same moment the match was answered.
+   */
+  async function rivalOf(info: MatchInfo): Promise<Rival> {
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    if (same(info.ownerB, house.address)) return "computer";
+    const booked = info.deadline - (timeout ?? 0) + AUTOPLAY_GAP;
+    try {
+      for (let again = false; ; again = true) {
+        const { operator, nextAt } = await arena.autoplayClock(info.agentB);
+        if (!same(operator, house.address)) return "player";
+        if (nextAt === booked) return "agent";
+        if (again) return "player";
+        await sleep(pollMs); // a node can be a moment behind
+      }
+    } catch {
+      return "player"; // a portrait is never worth failing a match over
+    }
+  }
+
   /** Posts a challenge and waits for someone to take it: a real player for a while, then the house. */
   async function post(
     entry: Sealed,
@@ -110,8 +139,8 @@ export function createLiveSource(deps: LiveDeps): GameSource {
       signal.throwIfAborted();
       const info = await arena.info(matchId);
       if (info.status === Status.Resolving || info.status === Status.Settled) {
-        const vsHouse = info.ownerB.toLowerCase() === house.address.toLowerCase();
-        return { matchId, side: "A", vsHouse, handles: await arena.resultHandles(matchId) };
+        const [rival, handles] = await Promise.all([rivalOf(info), arena.resultHandles(matchId)]);
+        return { matchId, side: "A", rival, handles };
       }
       if (info.status === Status.Cancelled) throw new Error("The challenge was withdrawn");
       if (asked === null && Date.now() >= rivalUntil) {
@@ -147,7 +176,7 @@ export function createLiveSource(deps: LiveDeps): GameSource {
       try {
         pending.add(choice.matchId);
         const handles = await arena.answer(choice.matchId, agentId, entry);
-        return { matchId: choice.matchId, side: "B", vsHouse: choice.house, handles };
+        return { matchId: choice.matchId, side: "B", rival: choice.house ? "computer" : "player", handles };
       } catch (error) {
         // On any other failure the answer may still land, so the match stays on the list to be checked.
         if (!(error instanceof TakenError)) throw error;
@@ -175,7 +204,7 @@ export function createLiveSource(deps: LiveDeps): GameSource {
   async function payOutLater(played: Played, result: Revealed) {
     // Between two players both browsers know the result. The one who answered pays out; the challenger only
     // steps in if that does not happen, so the two do not spend the same step twice.
-    if (played.side === "A" && !played.vsHouse) {
+    if (played.side === "A" && played.rival !== "computer") {
       await sleep(payoutGraceMs);
       if ((await arena.info(played.matchId)).status !== Status.Resolving) return;
     }
@@ -205,18 +234,19 @@ export function createLiveSource(deps: LiveDeps): GameSource {
         signal.throwIfAborted();
         const played = await meet(entry, asset, onProgress, signal);
 
-        onProgress("working-out-result");
+        onProgress("working-out-result", played.rival);
         const revealed = await reveal(relayer, played.handles.outcome, played.handles.capturedSlot);
         // The result is proven and public from here, so the player sees it while the payout goes through.
         finishing = payOutLater(played, revealed)
           .then(() => pending.remove(played.matchId))
           .catch((error) => console.warn(`match ${played.matchId} will be paid out later`, error));
-        if (played.vsHouse) house.restock();
+        if (played.rival === "computer") house.restock();
 
         const mine = played.side === "A" ? 1 : 2;
         const result: MatchResult = {
           winner: revealed.outcome === 0 ? "draw" : revealed.outcome === mine ? "you" : "opponent",
           capturedSlot: SLOTS.find((slot): slot is Slot => slot === revealed.capturedSlot) ?? null,
+          rival: played.rival,
         };
         deps.onResult?.(played.matchId, result);
         return result;

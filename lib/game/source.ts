@@ -1,10 +1,14 @@
 import type { Move, Slot } from "./rules";
 
+/** Who is on the other claw: the computer, a person, or a person's agent playing on autoplay. */
+export type Rival = "computer" | "player" | "agent";
+
 /** What the screen is told once a match is settled. It is exactly what the arena makes public, and no more. */
 export type MatchResult = {
   winner: "you" | "opponent" | "draw";
   /** The bear that was won, or null when nobody caught one. */
   capturedSlot: Slot | null;
+  rival: Rival;
 };
 
 /**
@@ -42,7 +46,8 @@ export type GameSource = {
   tidy?(): Promise<void>;
   play(
     move: Move,
-    onProgress: (progress: MatchProgress) => void,
+    /** The rival is named as soon as it is known. */
+    onProgress: (progress: MatchProgress, rival?: Rival) => void,
     signal: AbortSignal,
     /** In whole tokens. Practice matches stake nothing and ignore it. */
     wager?: number,

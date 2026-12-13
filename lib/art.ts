@@ -1,6 +1,7 @@
 /**
  * Where the game's pictures are. Everything here is cut from the homepage painting and stands in until the
- * commissioned art arrives in public/images/game/. To switch a picture over, change its path here.
+ * commissioned art arrives in public/images/game/. To switch a picture over, change its path here. The rival
+ * portraits are drawn for the game and are not stand-ins.
  */
 const STAND_IN = "/images/placeholder";
 
@@ -17,6 +18,11 @@ export const ART = {
     left: `${STAND_IN}/claw-left.webp`,
     middle: `${STAND_IN}/claw-middle.webp`,
     right: `${STAND_IN}/claw-right.webp`,
+  },
+  rivals: {
+    computer: "/images/rivals/computer.svg",
+    player: "/images/rivals/player.svg",
+    agent: "/images/rivals/agent.svg",
   },
   cabinet: {
     dome: `${STAND_IN}/dome.webp`,

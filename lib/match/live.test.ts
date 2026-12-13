@@ -48,7 +48,7 @@ describe("a live match", () => {
     await houseChallenge();
     const progress: string[] = [];
 
-    await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3 });
+    await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3, rival: "computer" });
     expect(progress).toEqual(["placing-wager", "locking-in", "working-out-result"]);
     expect(house.answer).not.toHaveBeenCalled();
     expect(house.restock).toHaveBeenCalled();
@@ -72,7 +72,7 @@ describe("a live match", () => {
     const { chain, play, house } = setup({ rivalWaitMs: 60_000 }, 1n);
     const progress: string[] = [];
 
-    await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3 });
+    await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3, rival: "computer" });
     expect(progress).toEqual(["placing-wager", "locking-in", "waiting-for-opponent", "working-out-result"]);
     expect(house.answer).toHaveBeenCalledWith(1n);
     await vi.waitFor(() => expect(chain.matches.get(1n)?.status).toBe(Status.Settled));
@@ -129,7 +129,7 @@ describe("a live match", () => {
   it("reads a draw with no bear", async () => {
     const { play, houseChallenge } = setup({}, 0n, 0n);
     await houseChallenge();
-    await expect(play()).resolves.toEqual({ winner: "draw", capturedSlot: null });
+    await expect(play()).resolves.toMatchObject({ winner: "draw", capturedSlot: null });
   });
 
   it("takes the challenge back when the house will not play", async () => {
@@ -195,5 +195,33 @@ describe("a match in another token", () => {
     await houseChallenge();
     await play();
     expect(approve).not.toHaveBeenCalled();
+  });
+});
+
+describe("naming the rival", () => {
+  /** The player posts a challenge because someone was just around, and that someone takes it. */
+  async function takenByRival(clock?: { operator: string; nextAt: number }) {
+    const { chain, source } = setup({ rivalWaitMs: 60_000, now: () => 0 });
+    const earlier = await chain.seat(RIVAL).open(0, RIVAL, sealed);
+    await chain.seat(HOUSE).answer(earlier, HOUSE, sealed);
+    if (clock) chain.autoplay.set(RIVAL, clock);
+
+    const playing = source.play(move, () => {}, new AbortController().signal, 10);
+    await vi.waitFor(() => expect(chain.matches.get(2n)?.status).toBe(Status.Open));
+    await chain.seat(RIVAL).answer(2n, RIVAL, sealed);
+    return (await playing).rival;
+  }
+
+  it("is a player when they answered themselves", async () => {
+    await expect(takenByRival()).resolves.toBe("player");
+  });
+
+  // The fake answers at second 0, so autoplay would book the next turn for second 120.
+  it("is an agent when autoplay answered for them", async () => {
+    await expect(takenByRival({ operator: addressOf(HOUSE), nextAt: 120 })).resolves.toBe("agent");
+  });
+
+  it("is a player when autoplay is on but did not make this answer", async () => {
+    await expect(takenByRival({ operator: addressOf(HOUSE), nextAt: 9 })).resolves.toBe("player");
   });
 });
