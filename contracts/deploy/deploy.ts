@@ -3,7 +3,6 @@ import { DeployFunction } from "hardhat-deploy/types";
 import { HardhatRuntimeEnvironment } from "hardhat/types";
 
 // Placeholders until timeouts are measured on the test network. See the build spec, "Implementation notes".
-const COMMIT_TIMEOUT = 15 * 60;
 const DECRYPT_TIMEOUT = 30 * 60;
 
 // Machine 0 (Wager): slots 1-3 Common, slot 4 Rare, slot 5 Legendary.
@@ -12,7 +11,8 @@ const TIER = [0, 0, 0, 1, 2];
 const PRIZE_TYPE_POT = 0;
 
 // Machine 1 (Sponsored): the same bears, with an entry fee of 10 CLAW (6 decimals) per player per match.
-// Starting value. The depositor is the deployer: ClawFi stocks this machine itself on the test network.
+// Starting value. ClawFi stocks this machine itself on the test network, from its own depositor account
+// (SPONSOR_ADDRESS), so the web server that restocks it never holds the owner key. Without one, the deployer does.
 const SPONSORED_ENTRY_FEE = 10_000_000;
 
 const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
@@ -24,7 +24,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const arena = await deploy("ClawArena", {
     from: deployer,
     log: true,
-    args: [registry.address, coin.address, COMMIT_TIMEOUT, DECRYPT_TIMEOUT],
+    args: [registry.address, coin.address, DECRYPT_TIMEOUT],
   });
 
   // The prize token: test vault shares (a mock ERC-4626) wrapped as a confidential ERC-7984 token.
@@ -42,6 +42,9 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   // Configure from what is on chain, not from whether the arena was just deployed. If an earlier run stopped
   // part-way (a dropped connection, an empty wallet), running this again finishes the job without repeating a step.
   const { read } = hre.deployments;
+  if ((await read("Claw", "arena")) === ZeroAddress) {
+    await execute("Claw", { from: deployer, log: true }, "setArena", arena.address);
+  }
   if ((await read("ClawArena", "prizeVault")) === ZeroAddress) {
     await execute("ClawArena", { from: deployer, log: true }, "setPrizeVault", vault.address);
   }
@@ -58,7 +61,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
       PENALTY,
       TIER,
       SPONSORED_ENTRY_FEE,
-      deployer,
+      process.env.SPONSOR_ADDRESS || deployer,
     );
   }
 

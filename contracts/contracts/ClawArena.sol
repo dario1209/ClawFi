@@ -15,6 +15,9 @@ import {IPrizeVault} from "./interfaces/IPrizeVault.sol";
 ///         with Zama's FHEVM. Only the winner and the captured bear are decrypted publicly, and the
 ///         payout is released only against a verified decryption proof.
 ///
+///         A match takes one transaction from each side. The first player posts a sealed challenge: their stake and
+///         their move together. The second answers it with theirs, and the same transaction computes the result.
+///
 ///         Wager machine ("Pot"): each player secretly picks a wager. The pot is twice the smaller wager
 ///         and each player's excess is returned privately, so neither amount is ever revealed.
 ///
@@ -22,6 +25,9 @@ import {IPrizeVault} from "./interfaces/IPrizeVault.sol";
 ///         PrizeVault holds behind the bear they captured. The match opens only when all five bears are stocked,
 ///         and one match per machine is in play at a time so two matches can never capture the same stocked bear.
 ///         Entry fees always go to PrizeVault, which splits them. A draw or an empty claw leaves the bears in place.
+///
+///         Autoplay: an owner may let a server answer Wager challenges for their agent while they are away, within
+///         an encrypted per-match wager and an encrypted total the contract enforces.
 ///
 /// @dev Resolution, for each agent:
 ///      - the move is sanitised without branching: a move that breaks the rules becomes grip 0, precision 0;
@@ -40,16 +46,14 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
     enum Status {
         None,
-        Open, // created, waiting for an opponent
-        Joined, // both in, moves being committed
-        Settling, // result computed, waiting for the verified decryption
+        Open, // a sealed challenge waiting for an opponent
+        Resolving, // answered and computed, waiting for the verified decryption
         Settled,
         Cancelled
     }
 
     enum CancelReason {
-        Withdrawn, // creator left an open match
-        CommitTimeout, // a side did not commit in time
+        Withdrawn, // creator took back an unanswered challenge
         DecryptTimeout // the decryption did not come back in time
     }
 
@@ -77,16 +81,24 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         euint8 precision;
     }
 
+    /// @notice A move as it arrives: three encrypted values covered by one input proof.
+    struct SealedMove {
+        externalEuint8 slot;
+        externalEuint8 grip;
+        externalEuint8 precision;
+    }
+
     struct Match {
         uint8 machineId;
         Status status;
-        uint48 deadline;
+        uint8 winnerSide; // once settled: 0 draw, 1 A, 2 B
+        uint8 caughtSlot; // once settled: the bear the winner caught, or 0
+        uint48 openedAt;
+        uint48 deadline; // for the decryption, once resolving
         uint256 agentA;
         uint256 agentB;
         address ownerA;
         address ownerB;
-        bool committedA;
-        bool committedB;
         euint64 stakeA;
         euint64 stakeB;
         Move moveA;
@@ -97,16 +109,46 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         euint8 rollB;
     }
 
+    /// @notice The public facts of a match.
+    struct MatchView {
+        uint8 machineId;
+        Status status;
+        uint8 winnerSide;
+        uint8 caughtSlot;
+        uint48 openedAt;
+        uint48 deadline;
+        uint256 agentA;
+        uint256 agentB;
+        address ownerA;
+        address ownerB;
+    }
+
+    /// @notice An agent's settled matches, counted from public results only.
+    struct Record {
+        uint32 played;
+        uint32 won;
+        uint32 drawn;
+        uint32[3] bears; // caught, by tier
+    }
+
+    struct Autoplay {
+        address owner;
+        address operator;
+        uint48 until;
+        euint64 perMatch;
+        euint64 remaining;
+        euint8 style;
+    }
+
     // ──────────────────────────── Storage ────────────────────────────
 
     IAgentRegistry public immutable registry;
     IERC7984 public immutable stakeToken;
-    uint48 public immutable commitTimeout;
     uint48 public immutable decryptTimeout;
 
     /// @notice The Sponsored machines' treasury. Set once by the owner after PrizeVault is deployed.
     IPrizeVault public prizeVault;
-    /// @notice The joined match holding a Vault machine, or 0. Pot machines never use it.
+    /// @notice The answered match holding a Vault machine, or 0. Pot machines never use it.
     mapping(uint8 machineId => uint256 matchId) public activeMatch;
 
     uint8 public machineCount;
@@ -114,16 +156,25 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     mapping(uint8 machineId => Machine machine) private _machines;
     mapping(uint256 matchId => Match record) private _matches;
 
+    mapping(uint8 machineId => uint256[] matchIds) private _open;
+    mapping(uint256 matchId => uint256 index) private _openIndex;
+    mapping(uint256 agentId => Record record) private _records;
+    mapping(uint256 agentId => uint256[] matchIds) private _history;
+    mapping(uint256 agentId => Autoplay autoplay) private _autoplay;
+    uint256[] private _autoplaying;
+    mapping(uint256 agentId => uint256 position) private _autoplayPosition; // 1-based, 0 when off
+
     // ───────────────────────────── Events ────────────────────────────
 
     event MachineAdded(uint8 indexed machineId, PrizeType prizeType);
-    event MatchCreated(uint256 indexed matchId, uint8 indexed machineId, uint256 indexed agentA);
-    event MatchJoined(uint256 indexed matchId, uint256 indexed agentB);
-    event MoveCommitted(uint256 indexed matchId, uint256 indexed agentId);
-    event SettleRequested(uint256 indexed matchId);
+    event MatchOpened(uint256 indexed matchId, uint8 indexed machineId, uint256 indexed agentA);
+    /// @dev Carries the two handles to decrypt, so a client needs no further read.
+    event MatchAnswered(uint256 indexed matchId, uint256 indexed agentB, bytes32 outcome, bytes32 capturedSlot);
     event MatchSettled(uint256 indexed matchId, uint256 indexed winnerAgentId, uint8 capturedSlot);
     event MatchCancelled(uint256 indexed matchId, CancelReason reason);
     event DrawDisclosed(uint256 indexed matchId, uint256 indexed agentId);
+    event AutoplaySet(uint256 indexed agentId, address indexed operator, uint48 until);
+    event AutoplayStopped(uint256 indexed agentId);
 
     // ───────────────────────────── Errors ────────────────────────────
 
@@ -142,22 +193,15 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     error WrongStatus(Status status);
     error SameAgent();
     error NotInMatch(uint256 agentId);
-    error AlreadyCommitted(uint256 agentId);
-    error NotReady();
+    error NoAutoplay(uint256 agentId);
     error TooEarly(uint48 deadline);
     error NotCreator();
 
     // ─────────────────────────── Constructor ─────────────────────────
 
-    constructor(
-        IAgentRegistry registry_,
-        IERC7984 stakeToken_,
-        uint48 commitTimeout_,
-        uint48 decryptTimeout_
-    ) Ownable(msg.sender) {
+    constructor(IAgentRegistry registry_, IERC7984 stakeToken_, uint48 decryptTimeout_) Ownable(msg.sender) {
         registry = registry_;
         stakeToken = stakeToken_;
-        commitTimeout = commitTimeout_;
         decryptTimeout = decryptTimeout_;
     }
 
@@ -224,46 +268,60 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     }
 
     // ─────────────────────────── Match lifecycle ─────────────────────
+    // Stakes are pulled from the agent's owner. The amount that actually moved is stored, not the amount
+    // requested, because an ERC-7984 transfer moves 0 when the balance is too low instead of reverting.
 
-    /// @notice Opens a Wager match and escrows the creator's encrypted wager.
-    /// @dev The wager is pulled from the agent owner, who must have set this contract as an operator of
-    ///      the stake token. The amount that actually moved is stored, not the amount requested, because
-    ///      an ERC-7984 transfer moves 0 when the balance is too low instead of reverting.
-    function createMatch(
+    /// @notice Posts a Wager challenge: an encrypted wager and an encrypted move, in one transaction.
+    function open(
         uint8 machineId,
         uint256 agentId,
         externalEuint64 wager,
+        SealedMove calldata move,
         bytes calldata inputProof
     ) external nonReentrant returns (uint256 matchId) {
         if (_machine(machineId).prizeType != PrizeType.Pot) revert WrongPrizeType(machineId);
         address owner = _requireAuthorized(agentId);
-        matchId = _open(machineId, agentId, owner, FHE.fromExternal(wager, inputProof));
+        euint64 stake = _escrow(owner, FHE.fromExternal(wager, inputProof));
+        matchId = _post(machineId, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
-    /// @notice Opens a Sponsored match and escrows the creator's entry fee. The machine must be fully stocked.
-    function createVaultMatch(uint8 machineId, uint256 agentId) external nonReentrant returns (uint256 matchId) {
+    /// @notice Posts a Sponsored challenge and pays the entry fee. The machine must be fully stocked.
+    function openVault(
+        uint8 machineId,
+        uint256 agentId,
+        SealedMove calldata move,
+        bytes calldata inputProof
+    ) external nonReentrant returns (uint256 matchId) {
         Machine storage machine = _vaultMachine(machineId);
         if (!prizeVault.isReady(machineId)) revert MachineNotStocked(machineId);
         address owner = _requireAuthorized(agentId);
-        matchId = _open(machineId, agentId, owner, FHE.asEuint64(machine.entryFee));
+        euint64 stake = _escrow(owner, FHE.asEuint64(machine.entryFee));
+        matchId = _post(machineId, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
-    /// @notice Joins an open Wager match with the opponent's encrypted wager.
-    function joinMatch(
+    /// @notice Answers a Wager challenge. The result is computed and marked for decryption in the same call.
+    function answer(
         uint256 matchId,
         uint256 agentId,
         externalEuint64 wager,
+        SealedMove calldata move,
         bytes calldata inputProof
     ) external nonReentrant {
         Match storage m = _openMatch(matchId, agentId);
         if (_machines[m.machineId].prizeType != PrizeType.Pot) revert WrongPrizeType(m.machineId);
         address owner = _requireAuthorized(agentId);
-        _enter(matchId, m, agentId, owner, FHE.fromExternal(wager, inputProof));
+        euint64 stake = _escrow(owner, FHE.fromExternal(wager, inputProof));
+        _play(matchId, m, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
-    /// @notice Joins an open Sponsored match and pays the entry fee. The machine locks to this match until it is
+    /// @notice Answers a Sponsored challenge and pays the entry fee. The machine locks to this match until it is
     ///         paid out or cancelled, and the two sides must have different owners.
-    function joinVaultMatch(uint256 matchId, uint256 agentId) external nonReentrant {
+    function answerVault(
+        uint256 matchId,
+        uint256 agentId,
+        SealedMove calldata move,
+        bytes calldata inputProof
+    ) external nonReentrant {
         Match storage m = _openMatch(matchId, agentId);
         Machine storage machine = _vaultMachine(m.machineId);
         if (!prizeVault.isReady(m.machineId)) revert MachineNotStocked(m.machineId);
@@ -273,76 +331,85 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         if (owner == m.ownerA) revert SameOwner();
 
         activeMatch[m.machineId] = matchId;
-        _enter(matchId, m, agentId, owner, FHE.asEuint64(machine.entryFee));
+        euint64 stake = _escrow(owner, FHE.asEuint64(machine.entryFee));
+        _play(matchId, m, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
-    /// @notice Locks one encrypted move. Each side can commit once.
-    function commitMove(
+    // ────────────────────────────── Autoplay ─────────────────────────
+
+    /// @notice Lets `operator` answer Wager challenges for the agent until `until`, staking `perMatch` each time
+    ///         and no more than `budget` in total. Both amounts and the playing style are encrypted. The contract
+    ///         enforces the amounts: the operator chooses the moves and nothing else. Owner only.
+    function setAutoplay(
+        uint256 agentId,
+        address operator,
+        externalEuint64 perMatch,
+        externalEuint64 budget,
+        externalEuint8 style,
+        bytes calldata inputProof,
+        uint48 until
+    ) external {
+        address owner = registry.ownerOf(agentId);
+        if (msg.sender != owner) revert NotAuthorized(agentId, msg.sender);
+
+        Autoplay storage a = _autoplay[agentId];
+        a.owner = owner;
+        a.operator = operator;
+        a.until = until;
+        a.perMatch = FHE.fromExternal(perMatch, inputProof);
+        a.remaining = FHE.fromExternal(budget, inputProof);
+        a.style = FHE.fromExternal(style, inputProof);
+        _share(a.perMatch, owner, operator);
+        _share(a.remaining, owner, operator);
+        FHE.allowThis(a.style);
+        FHE.allow(a.style, owner);
+        FHE.allow(a.style, operator);
+
+        if (_autoplayPosition[agentId] == 0) {
+            _autoplaying.push(agentId);
+            _autoplayPosition[agentId] = _autoplaying.length;
+        }
+        emit AutoplaySet(agentId, operator, until);
+    }
+
+    /// @notice The off switch. Takes effect immediately. The owner or the operator may call it.
+    function stopAutoplay(uint256 agentId) external {
+        Autoplay storage a = _autoplay[agentId];
+        if (msg.sender != registry.ownerOf(agentId) && msg.sender != a.operator) {
+            revert NotAuthorized(agentId, msg.sender);
+        }
+        uint256 position = _autoplayPosition[agentId];
+        if (position == 0) revert NoAutoplay(agentId);
+
+        uint256 last = _autoplaying[_autoplaying.length - 1];
+        _autoplaying[position - 1] = last;
+        _autoplayPosition[last] = position;
+        _autoplaying.pop();
+        delete _autoplayPosition[agentId];
+        delete _autoplay[agentId];
+        emit AutoplayStopped(agentId);
+    }
+
+    /// @notice Answers a Wager challenge for an agent on autoplay. Once the budget is spent the stake is zero.
+    function autoplayAnswer(
         uint256 matchId,
         uint256 agentId,
-        externalEuint8 slot,
-        externalEuint8 grip,
-        externalEuint8 precision,
+        SealedMove calldata move,
         bytes calldata inputProof
-    ) external {
-        Match storage m = _match(matchId);
-        if (m.status != Status.Joined) revert WrongStatus(m.status);
-        _requireAuthorized(agentId);
-
-        Move memory move = _sanitize(
-            FHE.fromExternal(slot, inputProof),
-            FHE.fromExternal(grip, inputProof),
-            FHE.fromExternal(precision, inputProof)
-        );
-        address owner;
-        if (agentId == m.agentA) {
-            if (m.committedA) revert AlreadyCommitted(agentId);
-            m.committedA = true;
-            m.moveA = move;
-            owner = m.ownerA;
-        } else if (agentId == m.agentB) {
-            if (m.committedB) revert AlreadyCommitted(agentId);
-            m.committedB = true;
-            m.moveB = move;
-            owner = m.ownerB;
-        } else {
-            revert NotInMatch(agentId);
+    ) external nonReentrant {
+        Autoplay storage a = _autoplay[agentId];
+        address owner = a.owner;
+        if (msg.sender != a.operator || block.timestamp > a.until || registry.ownerOf(agentId) != owner) {
+            revert NoAutoplay(agentId);
         }
+        Match storage m = _openMatch(matchId, agentId);
+        if (_machines[m.machineId].prizeType != PrizeType.Pot) revert WrongPrizeType(m.machineId);
 
-        // The contract computes on the move; the owner and the sender can read it back. The opponent never can.
-        _grant(move.slot, owner);
-        _grant(move.grip, owner);
-        _grant(move.precision, owner);
-        if (msg.sender != owner) {
-            FHE.allow(move.slot, msg.sender);
-            FHE.allow(move.grip, msg.sender);
-            FHE.allow(move.precision, msg.sender);
-        }
+        euint64 stake = _escrow(owner, FHE.min(a.perMatch, a.remaining));
+        a.remaining = FHE.sub(a.remaining, stake);
+        _share(a.remaining, owner, msg.sender);
 
-        emit MoveCommitted(matchId, agentId);
-    }
-
-    /// @notice Draws the encrypted randomness, computes the result and marks it for public decryption.
-    ///         Anyone may call. The caller cannot see the draws, so choosing when to call gains nothing.
-    function settle(uint256 matchId) external {
-        Match storage m = _match(matchId);
-        if (m.status != Status.Joined) revert WrongStatus(m.status);
-        if (!m.committedA || !m.committedB) revert NotReady();
-
-        Machine storage machine = _machines[m.machineId];
-        (euint8 outcome, euint8 captured, euint8 rollA, euint8 rollB) = _resolve(machine, m.moveA, m.moveB);
-
-        // Only the winner and the captured bear become public. The draws stay private.
-        m.outcome = FHE.makePubliclyDecryptable(outcome);
-        m.capturedSlot = FHE.makePubliclyDecryptable(captured);
-        m.rollA = rollA;
-        m.rollB = rollB;
-        FHE.allowThis(rollA);
-        FHE.allowThis(rollB);
-        m.status = Status.Settling;
-        m.deadline = uint48(block.timestamp) + decryptTimeout;
-
-        emit SettleRequested(matchId);
+        _play(matchId, m, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
     /// @notice Pays out a settled match. Anyone may submit the decryption result; it is accepted only
@@ -353,7 +420,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         bytes calldata decryptionProof
     ) external nonReentrant {
         Match storage m = _match(matchId);
-        if (m.status != Status.Settling) revert WrongStatus(m.status);
+        if (m.status != Status.Resolving) revert WrongStatus(m.status);
 
         bytes32[] memory handles = new bytes32[](2);
         handles[0] = FHE.toBytes32(m.outcome);
@@ -362,6 +429,9 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
         (uint8 outcome, uint8 capturedSlot) = abi.decode(abiEncodedCleartexts, (uint8, uint8));
         m.status = Status.Settled;
+        m.winnerSide = outcome;
+        m.caughtSlot = capturedSlot;
+        _remember(matchId, m, outcome, capturedSlot);
         if (_machines[m.machineId].prizeType == PrizeType.Pot) {
             _payout(m, outcome);
         } else {
@@ -410,8 +480,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         emit DrawDisclosed(matchId, agentId);
     }
 
-    /// @notice Refunds both wagers when a match is stuck. The creator may leave an open match at any time;
-    ///         once joined, either side may cancel after the commit or decryption deadline.
+    /// @notice Refunds stakes. The creator may take back an unanswered challenge at any time. If an answered
+    ///         match is not finalized before the decryption deadline, either side may cancel it.
     function cancel(uint256 matchId) external nonReentrant {
         Match storage m = _match(matchId);
         CancelReason reason;
@@ -419,44 +489,66 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         if (m.status == Status.Open) {
             if (!registry.isAuthorized(m.agentA, msg.sender)) revert NotCreator();
             reason = CancelReason.Withdrawn;
-        } else if (m.status == Status.Joined || m.status == Status.Settling) {
+            _unlist(m.machineId, matchId);
+        } else if (m.status == Status.Resolving) {
             if (!registry.isAuthorized(m.agentA, msg.sender) && !registry.isAuthorized(m.agentB, msg.sender)) {
                 revert NotInMatch(0);
             }
             if (block.timestamp <= m.deadline) revert TooEarly(m.deadline);
-            reason = m.status == Status.Joined ? CancelReason.CommitTimeout : CancelReason.DecryptTimeout;
+            reason = CancelReason.DecryptTimeout;
         } else {
             revert WrongStatus(m.status);
         }
 
-        bool joined = m.status != Status.Open;
+        bool answered = m.status == Status.Resolving;
         m.status = Status.Cancelled;
-        if (joined && _machines[m.machineId].prizeType == PrizeType.Vault) delete activeMatch[m.machineId];
+        if (answered && _machines[m.machineId].prizeType == PrizeType.Vault) delete activeMatch[m.machineId];
         _send(m.ownerA, m.stakeA);
-        if (joined) _send(m.ownerB, m.stakeB);
+        if (answered) _send(m.ownerB, m.stakeB);
 
         emit MatchCancelled(matchId, reason);
     }
 
     // ───────────────────────────── Views ─────────────────────────────
 
-    function matchInfo(
-        uint256 matchId
-    )
-        external
-        view
-        returns (
-            uint8 machineId,
-            Status status,
-            uint48 deadline,
-            uint256 agentA,
-            uint256 agentB,
-            bool committedA,
-            bool committedB
-        )
-    {
+    function matchInfo(uint256 matchId) external view returns (MatchView memory) {
         Match storage m = _match(matchId);
-        return (m.machineId, m.status, m.deadline, m.agentA, m.agentB, m.committedA, m.committedB);
+        return
+            MatchView({
+                machineId: m.machineId,
+                status: m.status,
+                winnerSide: m.winnerSide,
+                caughtSlot: m.caughtSlot,
+                openedAt: m.openedAt,
+                deadline: m.deadline,
+                agentA: m.agentA,
+                agentB: m.agentB,
+                ownerA: m.ownerA,
+                ownerB: m.ownerB
+            });
+    }
+
+    /// @notice The challenges waiting on a machine, in no particular order.
+    function openMatches(uint8 machineId) external view returns (uint256[] memory) {
+        return _open[machineId];
+    }
+
+    function recordOf(uint256 agentId) external view returns (Record memory) {
+        return _records[agentId];
+    }
+
+    /// @notice An agent's settled matches, oldest first.
+    function historyOf(uint256 agentId) external view returns (uint256[] memory) {
+        return _history[agentId];
+    }
+
+    function autoplayAgents() external view returns (uint256[] memory) {
+        return _autoplaying;
+    }
+
+    /// @notice An agent's autoplay settings. The amounts and style are readable only by the owner and operator.
+    function autoplayOf(uint256 agentId) external view returns (Autoplay memory) {
+        return _autoplay[agentId];
     }
 
     /// @notice Encrypted handles for a match. Each is readable only by whoever the contract granted access to.
@@ -488,35 +580,122 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         if (address(prizeVault) == address(0)) revert PrizeVaultNotSet();
     }
 
-    /// @dev Creates a match for `agentId` and escrows `amount` (a wager, or a Vault machine's entry fee).
-    function _open(uint8 machineId, uint256 agentId, address owner, euint64 amount) private returns (uint256 matchId) {
+    /// @dev Stores a challenge. The stake is already in escrow.
+    function _post(
+        uint8 machineId,
+        uint256 agentId,
+        address owner,
+        euint64 stake,
+        Move memory move
+    ) private returns (uint256 matchId) {
         matchId = ++matchCount;
         Match storage m = _matches[matchId];
         m.machineId = machineId;
         m.status = Status.Open;
+        m.openedAt = uint48(block.timestamp);
         m.agentA = agentId;
         m.ownerA = owner;
-        m.stakeA = _escrow(owner, amount);
+        m.stakeA = stake;
+        m.moveA = move;
 
-        emit MatchCreated(matchId, machineId, agentId);
+        _openIndex[matchId] = _open[machineId].length;
+        _open[machineId].push(matchId);
+
+        emit MatchOpened(matchId, machineId, agentId);
     }
 
-    /// @dev Looks up a match that can still be joined by `agentId`.
+    /// @dev Looks up a challenge that can still be answered by `agentId`.
     function _openMatch(uint256 matchId, uint256 agentId) private view returns (Match storage m) {
         m = _match(matchId);
         if (m.status != Status.Open) revert WrongStatus(m.status);
         if (agentId == m.agentA) revert SameAgent();
     }
 
-    /// @dev Seats the opponent and escrows `amount` (a wager, or a Vault machine's entry fee).
-    function _enter(uint256 matchId, Match storage m, uint256 agentId, address owner, euint64 amount) private {
-        m.status = Status.Joined;
-        m.deadline = uint48(block.timestamp) + commitTimeout;
+    /// @dev Seats the opponent, draws the encrypted randomness, computes the result and marks only the winner
+    ///      and the captured bear for public decryption. The draws stay private, and nobody can see any of it
+    ///      inside this transaction, so there is nothing to gain by reverting on a bad result.
+    function _play(
+        uint256 matchId,
+        Match storage m,
+        uint256 agentId,
+        address owner,
+        euint64 stake,
+        Move memory move
+    ) private {
+        _unlist(m.machineId, matchId);
         m.agentB = agentId;
         m.ownerB = owner;
-        m.stakeB = _escrow(owner, amount);
+        m.stakeB = stake;
+        m.moveB = move;
 
-        emit MatchJoined(matchId, agentId);
+        (euint8 outcome, euint8 captured, euint8 rollA, euint8 rollB) = _resolve(_machines[m.machineId], m.moveA, move);
+        m.outcome = FHE.makePubliclyDecryptable(outcome);
+        m.capturedSlot = FHE.makePubliclyDecryptable(captured);
+        m.rollA = rollA;
+        m.rollB = rollB;
+        FHE.allowThis(rollA);
+        FHE.allowThis(rollB);
+        m.status = Status.Resolving;
+        m.deadline = uint48(block.timestamp) + decryptTimeout;
+
+        emit MatchAnswered(matchId, agentId, FHE.toBytes32(outcome), FHE.toBytes32(captured));
+    }
+
+    /// @dev Removes a challenge from its machine's waiting list.
+    function _unlist(uint8 machineId, uint256 matchId) private {
+        uint256[] storage list = _open[machineId];
+        uint256 index = _openIndex[matchId];
+        uint256 last = list[list.length - 1];
+        list[index] = last;
+        _openIndex[last] = index;
+        list.pop();
+        delete _openIndex[matchId];
+    }
+
+    function _remember(uint256 matchId, Match storage m, uint8 outcome, uint8 capturedSlot) private {
+        uint8 tier = outcome == 0 ? 0 : _machines[m.machineId].tier[capturedSlot - 1];
+        _tally(m.agentA, matchId, outcome == 1, outcome == 0, tier);
+        _tally(m.agentB, matchId, outcome == 2, outcome == 0, tier);
+    }
+
+    function _tally(uint256 agentId, uint256 matchId, bool won, bool drawn, uint8 tier) private {
+        Record storage r = _records[agentId];
+        r.played++;
+        if (won) {
+            r.won++;
+            r.bears[tier]++;
+        } else if (drawn) {
+            r.drawn++;
+        }
+        _history[agentId].push(matchId);
+    }
+
+    /// @dev Sanitises a sealed move and lets its owner, and whoever sent it, read it back. The opponent never can.
+    function _lock(
+        SealedMove calldata sealedMove,
+        bytes calldata inputProof,
+        address owner
+    ) private returns (Move memory) {
+        Move memory move = _sanitize(
+            FHE.fromExternal(sealedMove.slot, inputProof),
+            FHE.fromExternal(sealedMove.grip, inputProof),
+            FHE.fromExternal(sealedMove.precision, inputProof)
+        );
+        _grant(move.slot, owner);
+        _grant(move.grip, owner);
+        _grant(move.precision, owner);
+        if (msg.sender != owner) {
+            FHE.allow(move.slot, msg.sender);
+            FHE.allow(move.grip, msg.sender);
+            FHE.allow(move.precision, msg.sender);
+        }
+        return move;
+    }
+
+    function _share(euint64 value, address owner, address operator) private {
+        FHE.allowThis(value);
+        FHE.allow(value, owner);
+        FHE.allow(value, operator);
     }
 
     function _match(uint256 matchId) private view returns (Match storage m) {

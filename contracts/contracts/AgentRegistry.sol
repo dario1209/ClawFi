@@ -20,6 +20,8 @@ contract AgentRegistry is ZamaEthereumConfig, ERC721, IAgentRegistry {
 
     uint256 private _nextId = 1;
     mapping(uint256 agentId => address operator) public operatorOf;
+    /// @notice The agent an account plays with: the first one it received and still holds, or 0.
+    mapping(address owner => uint256 agentId) public agentOf;
     mapping(uint256 agentId => Strategy strategy) private _strategy;
 
     event AgentRegistered(uint256 indexed agentId, address indexed owner);
@@ -32,9 +34,19 @@ contract AgentRegistry is ZamaEthereumConfig, ERC721, IAgentRegistry {
 
     /// @notice Mints a new agent to the caller. Agent ids start at 1, so 0 always means "no agent".
     function registerAgent() external returns (uint256 agentId) {
+        agentId = _register(msg.sender);
+    }
+
+    /// @notice Mints a new agent to `owner`, so a new player can be set up without sending anything themselves.
+    ///         Anyone may call: an unwanted agent is harmless and never replaces the one an account plays with.
+    function registerAgentFor(address owner) external returns (uint256 agentId) {
+        agentId = _register(owner);
+    }
+
+    function _register(address owner) private returns (uint256 agentId) {
         agentId = _nextId++;
-        _safeMint(msg.sender, agentId);
-        emit AgentRegistered(agentId, msg.sender);
+        emit AgentRegistered(agentId, owner);
+        _safeMint(owner, agentId);
     }
 
     /// @notice Authorises `operator` to play for the agent. Pass address(0) to revoke.
@@ -91,6 +103,8 @@ contract AgentRegistry is ZamaEthereumConfig, ERC721, IAgentRegistry {
     ///      unreachable and the new owner starts from a blank strategy.
     function _update(address to, uint256 tokenId, address auth) internal override returns (address from) {
         from = super._update(to, tokenId, auth);
+        if (from != address(0) && from != to && agentOf[from] == tokenId) delete agentOf[from];
+        if (to != address(0) && agentOf[to] == 0) agentOf[to] = tokenId;
         if (from != address(0)) {
             delete _strategy[tokenId];
             if (operatorOf[tokenId] != address(0)) {

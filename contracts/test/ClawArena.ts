@@ -6,7 +6,6 @@ import { ethers, fhevm } from "hardhat";
 
 import { AgentRegistry, ClawArena, Claw } from "../types";
 
-const COMMIT_TIMEOUT = 3600;
 const DECRYPT_TIMEOUT = 3600;
 const COIN = 1_000_000n; // 6 decimals
 
@@ -14,9 +13,12 @@ const COIN = 1_000_000n; // 6 decimals
 const PENALTY: [number, number, number, number, number] = [0, 0, 0, 20, 40];
 const TIER: [number, number, number, number, number] = [0, 0, 0, 1, 2];
 
-const Status = { None: 0, Open: 1, Joined: 2, Settling: 3, Settled: 4, Cancelled: 5 } as const;
+const Status = { None: 0, Open: 1, Resolving: 2, Settled: 3, Cancelled: 4 } as const;
 
 type Move = { slot: number; grip: number; precision: number };
+
+const NEVER_GRABS: Move = { slot: 2, grip: 0, precision: 0 };
+const CERTAIN_GRAB = (slot: number): Move => ({ slot, grip: 100, precision: 0 });
 
 /** Asserts a promise rejects. Used for decrypt attempts by someone with no permission. */
 async function expectRejected(promise: Promise<unknown>) {
@@ -46,16 +48,16 @@ describe("ClawArena", function () {
     coin = (await (await ethers.getContractFactory("Claw")).deploy()) as Claw;
     arena = (await (
       await ethers.getContractFactory("ClawArena")
-    ).deploy(await registry.getAddress(), await coin.getAddress(), COMMIT_TIMEOUT, DECRYPT_TIMEOUT)) as ClawArena;
+    ).deploy(await registry.getAddress(), await coin.getAddress(), DECRYPT_TIMEOUT)) as ClawArena;
     arenaAddress = await arena.getAddress();
     coinAddress = await coin.getAddress();
+    await coin.setArena(arenaAddress);
     await arena.addMachine(0, PENALTY, TIER);
   }
 
-  /** Gives a player coins, lets the arena move them, and mints an agent. Returns the agent id. */
+  /** Gives a player coins and an agent. Returns the agent id. The arena needs no separate approval. */
   async function onboard(player: HardhatEthersSigner): Promise<bigint> {
     await coin.connect(player).claim();
-    await coin.connect(player).setOperator(arenaAddress, 2n ** 47n);
     const tx = await registry.connect(player).registerAgent();
     const receipt = await tx.wait();
     const log = receipt!.logs
@@ -75,36 +77,54 @@ describe("ClawArena", function () {
     return fhevm.userDecryptEuint(FhevmType.euint64, handle, coinAddress, player);
   }
 
-  async function wagerInput(player: HardhatEthersSigner, amount: bigint) {
-    return fhevm.createEncryptedInput(arenaAddress, player.address).add64(amount).encrypt();
-  }
-
-  async function open(player: HardhatEthersSigner, agent: bigint, wager: bigint): Promise<bigint> {
-    const input = await wagerInput(player, wager);
-    await arena.connect(player).createMatch(0, agent, input.handles[0], input.inputProof);
-    return await arena.matchCount();
-  }
-
-  async function join(matchId: bigint, player: HardhatEthersSigner, agent: bigint, wager: bigint) {
-    const input = await wagerInput(player, wager);
-    await arena.connect(player).joinMatch(matchId, agent, input.handles[0], input.inputProof);
-  }
-
-  async function commit(matchId: bigint, player: HardhatEthersSigner, agent: bigint, move: Move) {
+  /** A stake and a move sealed together under one proof, as the app sends them. */
+  async function sealed(sender: HardhatEthersSigner, wager: bigint, move: Move) {
     const input = await fhevm
-      .createEncryptedInput(arenaAddress, player.address)
+      .createEncryptedInput(arenaAddress, sender.address)
+      .add64(wager)
       .add8(move.slot)
       .add8(move.grip)
       .add8(move.precision)
       .encrypt();
-    return arena
-      .connect(player)
-      .commitMove(matchId, agent, input.handles[0], input.handles[1], input.handles[2], input.inputProof);
+    const [w, slot, grip, precision] = input.handles;
+    return { wager: w, move: { slot, grip, precision }, proof: input.inputProof };
   }
 
-  /** Settle, decrypt publicly and finalize. Returns the decoded public result. */
+  async function sealedMove(sender: HardhatEthersSigner, move: Move) {
+    const input = await fhevm
+      .createEncryptedInput(arenaAddress, sender.address)
+      .add8(move.slot)
+      .add8(move.grip)
+      .add8(move.precision)
+      .encrypt();
+    const [slot, grip, precision] = input.handles;
+    return { move: { slot, grip, precision }, proof: input.inputProof };
+  }
+
+  async function open(
+    player: HardhatEthersSigner,
+    agent: bigint,
+    wager: bigint,
+    move: Move = NEVER_GRABS,
+  ): Promise<bigint> {
+    const s = await sealed(player, wager, move);
+    await arena.connect(player).open(0, agent, s.wager, s.move, s.proof);
+    return await arena.matchCount();
+  }
+
+  async function answer(
+    matchId: bigint,
+    player: HardhatEthersSigner,
+    agent: bigint,
+    wager: bigint,
+    move: Move = NEVER_GRABS,
+  ) {
+    const s = await sealed(player, wager, move);
+    return arena.connect(player).answer(matchId, agent, s.wager, s.move, s.proof);
+  }
+
+  /** Decrypt publicly and finalize. Returns the decoded public result. */
   async function resolve(matchId: bigint) {
-    await arena.settle(matchId);
     const h = await arena.matchHandles(matchId);
     const handles = [h.outcome, h.capturedSlot];
     const result = await fhevm.publicDecrypt(handles);
@@ -118,10 +138,8 @@ describe("ClawArena", function () {
   }
 
   async function play(wagerA: bigint, wagerB: bigint, moveA: Move, moveB: Move) {
-    const matchId = await open(alice, aliceAgent, wagerA);
-    await join(matchId, bob, bobAgent, wagerB);
-    await commit(matchId, alice, aliceAgent, moveA);
-    await commit(matchId, bob, bobAgent, moveB);
+    const matchId = await open(alice, aliceAgent, wagerA, moveA);
+    await answer(matchId, bob, bobAgent, wagerB, moveB);
     return { matchId, ...(await resolve(matchId)) };
   }
 
@@ -237,7 +255,7 @@ describe("ClawArena", function () {
 
     it("moves only encrypted amounts: stakes in escrow are hidden from the opponent", async function () {
       const matchId = await open(alice, aliceAgent, 200n * COIN);
-      await join(matchId, bob, bobAgent, 5n * COIN);
+      await answer(matchId, bob, bobAgent, 5n * COIN);
       const h = await arena.matchHandles(matchId);
       // Alice can read her own stake...
       expect(await fhevm.userDecryptEuint(FhevmType.euint64, h.stakeA, arenaAddress, alice)).to.eq(200n * COIN);
@@ -246,13 +264,20 @@ describe("ClawArena", function () {
     });
 
     it("lets a player read their own move but never the opponent's", async function () {
-      const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 4, grip: 70, precision: 30 });
+      const matchId = await open(alice, aliceAgent, 10n * COIN, { slot: 4, grip: 70, precision: 30 });
       const mv = await arena.moveHandles(matchId, 0);
       expect(await fhevm.userDecryptEuint(FhevmType.euint8, mv.slot, arenaAddress, alice)).to.eq(4n);
       expect(await fhevm.userDecryptEuint(FhevmType.euint8, mv.grip, arenaAddress, alice)).to.eq(70n);
       await expectRejected(fhevm.userDecryptEuint(FhevmType.euint8, mv.slot, arenaAddress, bob));
+    });
+
+    it("computes the result in the transaction that answers, and names the handles to decrypt", async function () {
+      const matchId = await open(alice, aliceAgent, 10n * COIN, CERTAIN_GRAB(1));
+      expect((await arena.matchInfo(matchId)).status).to.eq(Status.Open);
+      const tx = await answer(matchId, bob, bobAgent, 10n * COIN);
+      const h = await arena.matchHandles(matchId);
+      await expect(tx).to.emit(arena, "MatchAnswered").withArgs(matchId, bobAgent, h.outcome, h.capturedSlot);
+      expect((await arena.matchInfo(matchId)).status).to.eq(Status.Resolving);
     });
   });
 
@@ -272,12 +297,9 @@ describe("ClawArena", function () {
     });
 
     it("does not let anyone read a draw before the result is final", async function () {
-      const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 50, precision: 50 });
-      await commit(matchId, bob, bobAgent, { slot: 2, grip: 50, precision: 50 });
+      const matchId = await open(alice, aliceAgent, 10n * COIN, { slot: 1, grip: 50, precision: 50 });
       expect((await arena.matchHandles(matchId)).rollA).to.eq(ethers.ZeroHash); // no draw exists yet
-      await arena.settle(matchId);
+      await answer(matchId, bob, bobAgent, 10n * COIN, { slot: 2, grip: 50, precision: 50 });
       const h = await arena.matchHandles(matchId);
       await expectRejected(fhevm.userDecryptEuint(FhevmType.euint8, h.rollA, arenaAddress, alice));
     });
@@ -324,14 +346,12 @@ describe("ClawArena", function () {
     });
 
     it("only allows disclosure after the match is settled, and only by someone in control of the agent", async function () {
-      const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
+      const matchId = await open(alice, aliceAgent, 10n * COIN, CERTAIN_GRAB(1));
+      await answer(matchId, bob, bobAgent, 10n * COIN);
       await expect(arena.connect(alice).discloseDraw(matchId, aliceAgent)).to.be.revertedWithCustomError(
         arena,
         "WrongStatus",
       );
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 100, precision: 0 });
-      await commit(matchId, bob, bobAgent, { slot: 2, grip: 0, precision: 0 });
       await resolve(matchId);
       await expect(arena.connect(bob).discloseDraw(matchId, aliceAgent)).to.be.revertedWithCustomError(
         arena,
@@ -340,17 +360,14 @@ describe("ClawArena", function () {
     });
 
     it("rejects a forged decryption result", async function () {
-      const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 100, precision: 0 });
-      await commit(matchId, bob, bobAgent, { slot: 2, grip: 0, precision: 0 });
-      await arena.settle(matchId);
+      const matchId = await open(alice, aliceAgent, 10n * COIN, CERTAIN_GRAB(1));
+      await answer(matchId, bob, bobAgent, 10n * COIN);
       const h = await arena.matchHandles(matchId);
       const real = await fhevm.publicDecrypt([h.outcome, h.capturedSlot]);
       // Claim that B won instead of A.
       const forged = ethers.AbiCoder.defaultAbiCoder().encode(["uint256", "uint256"], [2, 3]);
       await expect(arena.finalize(matchId, forged, real.decryptionProof)).to.be.reverted;
-      expect((await arena.matchInfo(matchId)).status).to.eq(Status.Settling);
+      expect((await arena.matchInfo(matchId)).status).to.eq(Status.Resolving);
     });
 
     it("cannot be finalized twice", async function () {
@@ -367,37 +384,26 @@ describe("ClawArena", function () {
   });
 
   describe("rules and permissions", function () {
-    it("rejects a second commit from the same side", async function () {
+    it("lets a challenge be answered only once", async function () {
       const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 10, precision: 10 });
-      await expect(commit(matchId, alice, aliceAgent, { slot: 2, grip: 10, precision: 10 }))
-        .to.be.revertedWithCustomError(arena, "AlreadyCommitted")
-        .withArgs(aliceAgent);
-    });
-
-    it("cannot settle before both moves are in", async function () {
-      const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 10, precision: 10 });
-      await expect(arena.settle(matchId)).to.be.revertedWithCustomError(arena, "NotReady");
+      await answer(matchId, bob, bobAgent, 10n * COIN);
+      const carolAgent = await onboard(carol);
+      await expect(answer(matchId, carol, carolAgent, 10n * COIN))
+        .to.be.revertedWithCustomError(arena, "WrongStatus")
+        .withArgs(Status.Resolving);
     });
 
     it("rejects a caller who does not control the agent", async function () {
-      const input = await wagerInput(carol, 10n * COIN);
-      await expect(arena.connect(carol).createMatch(0, aliceAgent, input.handles[0], input.inputProof))
+      const s = await sealed(carol, 10n * COIN, NEVER_GRABS);
+      await expect(arena.connect(carol).open(0, aliceAgent, s.wager, s.move, s.proof))
         .to.be.revertedWithCustomError(arena, "NotAuthorized")
         .withArgs(aliceAgent, carol.address);
     });
 
     it("lets an authorised operator play for the owner, with the owner's coins", async function () {
       await registry.connect(alice).setOperator(aliceAgent, carol.address);
-      const input = await wagerInput(carol, 40n * COIN);
-      await arena.connect(carol).createMatch(0, aliceAgent, input.handles[0], input.inputProof);
-      const matchId = await arena.matchCount();
-      await join(matchId, bob, bobAgent, 40n * COIN);
-      await commit(matchId, carol, aliceAgent, { slot: 1, grip: 100, precision: 0 });
-      await commit(matchId, bob, bobAgent, { slot: 2, grip: 0, precision: 0 });
+      const matchId = await open(carol, aliceAgent, 40n * COIN, CERTAIN_GRAB(1));
+      await answer(matchId, bob, bobAgent, 40n * COIN);
       await resolve(matchId);
       expect(await balanceOf(alice)).to.eq(1000n * COIN + 40n * COIN);
       // The operator never held or received any coins: its balance handle was never created.
@@ -407,23 +413,17 @@ describe("ClawArena", function () {
     it("stops an operator the moment the owner revokes it", async function () {
       await registry.connect(alice).setOperator(aliceAgent, carol.address);
       await registry.connect(alice).setOperator(aliceAgent, ethers.ZeroAddress);
-      const input = await wagerInput(carol, 10n * COIN);
-      await expect(
-        arena.connect(carol).createMatch(0, aliceAgent, input.handles[0], input.inputProof),
-      ).to.be.revertedWithCustomError(arena, "NotAuthorized");
+      await expect(open(carol, aliceAgent, 10n * COIN)).to.be.revertedWithCustomError(arena, "NotAuthorized");
     });
 
     it("does not let a player play against their own agent id", async function () {
       const matchId = await open(alice, aliceAgent, 10n * COIN);
-      const input = await wagerInput(alice, 10n * COIN);
-      await expect(
-        arena.connect(alice).joinMatch(matchId, aliceAgent, input.handles[0], input.inputProof),
-      ).to.be.revertedWithCustomError(arena, "SameAgent");
+      await expect(answer(matchId, alice, aliceAgent, 10n * COIN)).to.be.revertedWithCustomError(arena, "SameAgent");
     });
 
     it("treats a wager above the balance as nothing moved, not as a free bet", async function () {
       // Alice only has 1000 coins. Her 5000 wager moves 0, so the matched pot is 0 and nothing changes hands.
-      await play(5000n * COIN, 100n * COIN, { slot: 1, grip: 100, precision: 0 }, { slot: 2, grip: 0, precision: 0 });
+      await play(5000n * COIN, 100n * COIN, CERTAIN_GRAB(1), NEVER_GRABS);
       expect(await balanceOf(alice)).to.eq(1000n * COIN);
       expect(await balanceOf(bob)).to.eq(1000n * COIN);
     });
@@ -454,45 +454,176 @@ describe("ClawArena", function () {
       await expect(arena.connect(bob).cancel(matchId)).to.be.revertedWithCustomError(arena, "NotCreator");
     });
 
-    it("refunds both players when a side never commits", async function () {
-      const matchId = await open(alice, aliceAgent, 60n * COIN);
-      await join(matchId, bob, bobAgent, 90n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 10, precision: 10 });
-      await expect(arena.connect(alice).cancel(matchId)).to.be.revertedWithCustomError(arena, "TooEarly");
-      await time.increase(COMMIT_TIMEOUT + 1);
-      await arena.connect(bob).cancel(matchId);
-      expect(await balanceOf(alice)).to.eq(1000n * COIN);
-      expect(await balanceOf(bob)).to.eq(1000n * COIN);
-    });
-
     it("refunds both players when the decryption never returns", async function () {
       const matchId = await open(alice, aliceAgent, 60n * COIN);
-      await join(matchId, bob, bobAgent, 90n * COIN);
-      await commit(matchId, alice, aliceAgent, { slot: 1, grip: 10, precision: 10 });
-      await commit(matchId, bob, bobAgent, { slot: 2, grip: 10, precision: 10 });
-      await arena.settle(matchId);
+      await answer(matchId, bob, bobAgent, 90n * COIN);
+      await expect(arena.connect(alice).cancel(matchId)).to.be.revertedWithCustomError(arena, "TooEarly");
       await time.increase(DECRYPT_TIMEOUT + 1);
       await arena.connect(alice).cancel(matchId);
       expect(await balanceOf(alice)).to.eq(1000n * COIN);
       expect(await balanceOf(bob)).to.eq(1000n * COIN);
     });
 
-    it("does not let an outsider cancel a joined match", async function () {
+    it("does not let an outsider cancel an answered match", async function () {
       const matchId = await open(alice, aliceAgent, 10n * COIN);
-      await join(matchId, bob, bobAgent, 10n * COIN);
-      await time.increase(COMMIT_TIMEOUT + 1);
+      await answer(matchId, bob, bobAgent, 10n * COIN);
+      await time.increase(DECRYPT_TIMEOUT + 1);
       await expect(arena.connect(carol).cancel(matchId)).to.be.revertedWithCustomError(arena, "NotInMatch");
     });
 
     it("does not let a settled match be cancelled for a second payout", async function () {
-      const { matchId } = await play(
-        10n * COIN,
-        10n * COIN,
-        { slot: 1, grip: 100, precision: 0 },
-        { slot: 2, grip: 0, precision: 0 },
-      );
-      await time.increase(COMMIT_TIMEOUT + DECRYPT_TIMEOUT + 1);
+      const { matchId } = await play(10n * COIN, 10n * COIN, CERTAIN_GRAB(1), NEVER_GRABS);
+      await time.increase(DECRYPT_TIMEOUT + 1);
       await expect(arena.connect(alice).cancel(matchId)).to.be.revertedWithCustomError(arena, "WrongStatus");
+    });
+  });
+
+  describe("the waiting list", function () {
+    it("lists open challenges and drops them once answered or withdrawn", async function () {
+      const first = await open(alice, aliceAgent, 1n * COIN);
+      const second = await open(alice, aliceAgent, 1n * COIN);
+      const third = await open(alice, aliceAgent, 1n * COIN);
+      expect(await arena.openMatches(0)).to.deep.eq([first, second, third]);
+
+      await answer(first, bob, bobAgent, 1n * COIN);
+      expect([...(await arena.openMatches(0))].sort()).to.deep.eq([second, third]);
+      await arena.connect(alice).cancel(third);
+      expect(await arena.openMatches(0)).to.deep.eq([second]);
+      await arena.connect(alice).cancel(second);
+      expect(await arena.openMatches(0)).to.deep.eq([]);
+    });
+
+    it("says who posted a challenge and when", async function () {
+      const matchId = await open(alice, aliceAgent, 1n * COIN);
+      const info = await arena.matchInfo(matchId);
+      expect(info.ownerA).to.eq(alice.address);
+      expect(info.agentA).to.eq(aliceAgent);
+      expect(info.openedAt).to.eq(await time.latest());
+    });
+  });
+
+  describe("the public record", function () {
+    it("keeps each agent's matches, wins, draws and bears without any event search", async function () {
+      const first = await play(10n * COIN, 10n * COIN, CERTAIN_GRAB(3), NEVER_GRABS);
+      const second = await play(10n * COIN, 10n * COIN, NEVER_GRABS, NEVER_GRABS);
+
+      const a = await arena.recordOf(aliceAgent);
+      expect([a.played, a.won, a.drawn]).to.deep.eq([2n, 1n, 1n]);
+      expect([...a.bears]).to.deep.eq([1n, 0n, 0n]);
+      const b = await arena.recordOf(bobAgent);
+      expect([b.played, b.won, b.drawn]).to.deep.eq([2n, 0n, 1n]);
+      expect(await arena.historyOf(aliceAgent)).to.deep.eq([first.matchId, second.matchId]);
+
+      const info = await arena.matchInfo(first.matchId);
+      expect([info.winnerSide, info.caughtSlot]).to.deep.eq([1n, 3n]);
+    });
+  });
+
+  describe("autoplay", function () {
+    const STYLE = 2;
+    let server: HardhatEthersSigner;
+    let challenger: bigint; // the house: an agent of carol's that posts challenges
+    let until: number;
+
+    beforeEach(async function () {
+      server = (await ethers.getSigners())[5];
+      challenger = await onboard(carol);
+      until = (await time.latest()) + 3600;
+    });
+
+    async function allow(perMatch: bigint, budget: bigint, expires = until) {
+      const input = await fhevm
+        .createEncryptedInput(arenaAddress, alice.address)
+        .add64(perMatch)
+        .add64(budget)
+        .add8(STYLE)
+        .encrypt();
+      const [p, b, style] = input.handles;
+      await arena.connect(alice).setAutoplay(aliceAgent, server.address, p, b, style, input.inputProof, expires);
+    }
+
+    async function autoplay(matchId: bigint, move: Move = NEVER_GRABS, who = server) {
+      const s = await sealedMove(who, move);
+      return arena.connect(who).autoplayAnswer(matchId, aliceAgent, s.move, s.proof);
+    }
+
+    /** The house challenges, the server answers for alice, and the server's agent loses. */
+    async function lose() {
+      const matchId = await open(carol, challenger, 100n * COIN, CERTAIN_GRAB(1));
+      await autoplay(matchId);
+      await resolve(matchId);
+      return matchId;
+    }
+
+    async function remaining(): Promise<bigint> {
+      const a = await arena.autoplayOf(aliceAgent);
+      return fhevm.userDecryptEuint(FhevmType.euint64, a.remaining, arenaAddress, alice);
+    }
+
+    it("stakes the set amount from the owner's coins while they are away", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      await lose();
+      expect(await balanceOf(alice)).to.eq(980n * COIN);
+      expect(await remaining()).to.eq(30n * COIN);
+      expect(await coin.confidentialBalanceOf(server.address)).to.eq(ethers.ZeroHash);
+    });
+
+    it("never stakes more than the total the owner set", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      for (let i = 0; i < 4; i++) await lose();
+      // 20 + 20 + 10 + nothing.
+      expect(await balanceOf(alice)).to.eq(950n * COIN);
+      expect(await remaining()).to.eq(0n);
+    });
+
+    it("keeps the amounts and the style between the owner and the operator", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      const a = await arena.autoplayOf(aliceAgent);
+      expect(await fhevm.userDecryptEuint(FhevmType.euint8, a.style, arenaAddress, server)).to.eq(BigInt(STYLE));
+      expect(await fhevm.userDecryptEuint(FhevmType.euint64, a.perMatch, arenaAddress, alice)).to.eq(20n * COIN);
+      await expectRejected(fhevm.userDecryptEuint(FhevmType.euint64, a.remaining, arenaAddress, bob));
+    });
+
+    it("does not let the operator choose a stake", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      await expect(open(server, aliceAgent, 500n * COIN)).to.be.revertedWithCustomError(arena, "NotAuthorized");
+      const matchId = await open(carol, challenger, 1n * COIN);
+      await expect(answer(matchId, server, aliceAgent, 500n * COIN)).to.be.revertedWithCustomError(
+        arena,
+        "NotAuthorized",
+      );
+    });
+
+    it("stops at once when switched off", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      expect(await arena.autoplayAgents()).to.deep.eq([aliceAgent]);
+      await expect(arena.connect(alice).stopAutoplay(aliceAgent)).to.emit(arena, "AutoplayStopped");
+      expect(await arena.autoplayAgents()).to.deep.eq([]);
+      const matchId = await open(carol, challenger, 10n * COIN);
+      await expect(autoplay(matchId)).to.be.revertedWithCustomError(arena, "NoAutoplay");
+    });
+
+    it("stops at its end time, and when the agent changes hands", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      const matchId = await open(carol, challenger, 10n * COIN);
+      await registry.connect(alice).transferFrom(alice.address, bob.address, aliceAgent);
+      await expect(autoplay(matchId)).to.be.revertedWithCustomError(arena, "NoAutoplay");
+      await registry.connect(bob).transferFrom(bob.address, alice.address, aliceAgent);
+      await time.increase(3601);
+      await expect(autoplay(matchId)).to.be.revertedWithCustomError(arena, "NoAutoplay");
+    });
+
+    it("lets only the owner set it, and only the owner or operator stop it", async function () {
+      const input = await fhevm.createEncryptedInput(arenaAddress, bob.address).add64(1n).add64(1n).add8(0).encrypt();
+      const [p, b, style] = input.handles;
+      await expect(
+        arena.connect(bob).setAutoplay(aliceAgent, bob.address, p, b, style, input.inputProof, until),
+      ).to.be.revertedWithCustomError(arena, "NotAuthorized");
+      await allow(20n * COIN, 50n * COIN);
+      await expect(arena.connect(bob).stopAutoplay(aliceAgent)).to.be.revertedWithCustomError(arena, "NotAuthorized");
+      const matchId = await open(carol, challenger, 10n * COIN);
+      await expect(autoplay(matchId, NEVER_GRABS, bob)).to.be.revertedWithCustomError(arena, "NoAutoplay");
+      await arena.connect(server).stopAutoplay(aliceAgent);
     });
   });
 
@@ -538,6 +669,32 @@ describe("ClawArena", function () {
         registry,
         "NotAgentOwner",
       );
+    });
+  });
+
+  describe("setting up a new player", function () {
+    it("can be done entirely by someone else", async function () {
+      const newcomer = ethers.Wallet.createRandom().address;
+      await coin.connect(carol).claimFor(newcomer);
+      await registry.connect(carol).registerAgentFor(newcomer);
+      expect(await coin.confidentialBalanceOf(newcomer)).to.not.eq(ethers.ZeroHash);
+      expect(await registry.ownerOf(await registry.agentOf(newcomer))).to.eq(newcomer);
+      expect(await coin.isOperator(newcomer, arenaAddress)).to.eq(true);
+    });
+
+    it("keeps an account's first agent even if others are sent to it", async function () {
+      expect(await registry.agentOf(alice.address)).to.eq(aliceAgent);
+      await registry.connect(carol).registerAgentFor(alice.address);
+      expect(await registry.agentOf(alice.address)).to.eq(aliceAgent);
+      await registry.connect(alice).transferFrom(alice.address, bob.address, aliceAgent);
+      expect(await registry.agentOf(alice.address)).to.eq(0n);
+      expect(await registry.agentOf(bob.address)).to.eq(bobAgent);
+    });
+
+    it("names the arena once, and only by whoever deployed the token", async function () {
+      await expect(coin.setArena(carol.address)).to.be.revertedWithCustomError(coin, "ArenaAlreadySet");
+      await expect(coin.connect(alice).setArena(carol.address)).to.be.revertedWithCustomError(coin, "NotDeployer");
+      expect(await coin.isOperator(alice.address, carol.address)).to.eq(false);
     });
   });
 

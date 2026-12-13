@@ -6,7 +6,6 @@ import { ethers, fhevm } from "hardhat";
 
 import { AgentRegistry, ClawArena, MockVaultShares, MockYieldAsset, PrizeShares, PrizeVault, Claw } from "../types";
 
-const COMMIT_TIMEOUT = 3600;
 const DECRYPT_TIMEOUT = 3600;
 const COIN = 1_000_000n; // 6 decimals, for CLAW and for the prize shares
 
@@ -17,7 +16,7 @@ const ENTRY_FEE = 10n * COIN;
 const PRIZES = [100n, 200n, 300n, 400n, 500n].map((n) => n * COIN);
 const POT = 0;
 const VAULT_MACHINE = 1; // machine 0 is a Wager machine, to prove the two stay separate
-const Status = { None: 0, Open: 1, Joined: 2, Settling: 3, Settled: 4, Cancelled: 5 } as const;
+const Status = { None: 0, Open: 1, Resolving: 2, Settled: 3, Cancelled: 4 } as const;
 
 type Move = { slot: number; grip: number; precision: number };
 
@@ -73,10 +72,9 @@ describe("PrizeVault and the Sponsored machine", function () {
     return log!.args.agentId as bigint;
   }
 
-  /** Coins (unless `broke`), the arena as operator, and an agent. */
+  /** Coins (unless `broke`) and an agent. */
   async function onboard(player: HardhatEthersSigner, withCoins = true): Promise<bigint> {
     if (withCoins) await coin.connect(player).claim();
-    await coin.connect(player).setOperator(arenaAddress, 2n ** 47n);
     return registerAgent(player);
   }
 
@@ -85,9 +83,10 @@ describe("PrizeVault and the Sponsored machine", function () {
     coin = (await (await ethers.getContractFactory("Claw")).deploy()) as Claw;
     arena = (await (
       await ethers.getContractFactory("ClawArena")
-    ).deploy(await registry.getAddress(), await coin.getAddress(), COMMIT_TIMEOUT, DECRYPT_TIMEOUT)) as ClawArena;
+    ).deploy(await registry.getAddress(), await coin.getAddress(), DECRYPT_TIMEOUT)) as ClawArena;
     arenaAddress = await arena.getAddress();
     coinAddress = await coin.getAddress();
+    await coin.setArena(arenaAddress);
 
     asset = (await (await ethers.getContractFactory("MockYieldAsset")).deploy()) as MockYieldAsset;
     shares = (await (
@@ -136,25 +135,29 @@ describe("PrizeVault and the Sponsored machine", function () {
     return fhevm.userDecryptEuint(FhevmType.euint64, handle, prizeAddress, account);
   }
 
-  async function openVault(player: HardhatEthersSigner, agent: bigint): Promise<bigint> {
-    await arena.connect(player).createVaultMatch(VAULT_MACHINE, agent);
-    return arena.matchCount();
-  }
-
-  async function commit(matchId: bigint, player: HardhatEthersSigner, agent: bigint, move: Move) {
+  async function sealMove(contract: string, player: HardhatEthersSigner, move: Move) {
     const input = await fhevm
-      .createEncryptedInput(arenaAddress, player.address)
+      .createEncryptedInput(contract, player.address)
       .add8(move.slot)
       .add8(move.grip)
       .add8(move.precision)
       .encrypt();
-    return arena
-      .connect(player)
-      .commitMove(matchId, agent, input.handles[0], input.handles[1], input.handles[2], input.inputProof);
+    const [slot, grip, precision] = input.handles;
+    return { move: { slot, grip, precision }, proof: input.inputProof };
+  }
+
+  async function openVault(player: HardhatEthersSigner, agent: bigint, move: Move = NEVER_GRABS): Promise<bigint> {
+    const s = await sealMove(arenaAddress, player, move);
+    await arena.connect(player).openVault(VAULT_MACHINE, agent, s.move, s.proof);
+    return arena.matchCount();
+  }
+
+  async function answerVault(matchId: bigint, player: HardhatEthersSigner, agent: bigint, move: Move = NEVER_GRABS) {
+    const s = await sealMove(arenaAddress, player, move);
+    return arena.connect(player).answerVault(matchId, agent, s.move, s.proof);
   }
 
   async function resolve(matchId: bigint) {
-    await arena.settle(matchId);
     const h = await arena.matchHandles(matchId);
     const result = await fhevm.publicDecrypt([h.outcome, h.capturedSlot]);
     await arena.finalize(matchId, result.abiEncodedClearValues, result.decryptionProof);
@@ -164,12 +167,10 @@ describe("PrizeVault and the Sponsored machine", function () {
     };
   }
 
-  /** Alice opens, Bob joins, both commit, and the result is paid out. */
+  /** Alice posts a challenge, Bob answers it, and the result is paid out. */
   async function playMatch(moveA: Move, moveB: Move) {
-    const matchId = await openVault(alice, aliceAgent);
-    await arena.connect(bob).joinVaultMatch(matchId, bobAgent);
-    await commit(matchId, alice, aliceAgent, moveA);
-    await commit(matchId, bob, bobAgent, moveB);
+    const matchId = await openVault(alice, aliceAgent, moveA);
+    await answerVault(matchId, bob, bobAgent, moveB);
     return { matchId, ...(await resolve(matchId)) };
   }
 
@@ -189,21 +190,15 @@ describe("PrizeVault and the Sponsored machine", function () {
   describe("stocking", function () {
     it("opens a match only when all five bears are stocked", async function () {
       expect(await vault.isReady(VAULT_MACHINE)).to.eq(false);
-      await expect(arena.connect(alice).createVaultMatch(VAULT_MACHINE, aliceAgent)).to.be.revertedWithCustomError(
-        arena,
-        "MachineNotStocked",
-      );
+      await expect(openVault(alice, aliceAgent)).to.be.revertedWithCustomError(arena, "MachineNotStocked");
 
       for (let slot = 1; slot <= 4; slot++) await stock(slot, PRIZES[slot - 1]);
       expect(await vault.isReady(VAULT_MACHINE)).to.eq(false);
-      await expect(arena.connect(alice).createVaultMatch(VAULT_MACHINE, aliceAgent)).to.be.revertedWithCustomError(
-        arena,
-        "MachineNotStocked",
-      );
+      await expect(openVault(alice, aliceAgent)).to.be.revertedWithCustomError(arena, "MachineNotStocked");
 
       await stock(5, PRIZES[4]);
       expect(await vault.isReady(VAULT_MACHINE)).to.eq(true);
-      await arena.connect(alice).createVaultMatch(VAULT_MACHINE, aliceAgent);
+      await openVault(alice, aliceAgent);
     });
 
     it("shows which bears are stocked and the amount behind each only to the depositor", async function () {
@@ -220,12 +215,26 @@ describe("PrizeVault and the Sponsored machine", function () {
       await expect(stock(1, PRIZES[0])).to.emit(vault, "SlotStocked").withArgs(VAULT_MACHINE, 1);
     });
 
-    it("lets only the depositor stock, and only an empty bear in range", async function () {
+    it("lets only the depositor stock, in range, with at most one position in reserve", async function () {
       await expect(stock(1, PRIZES[0], alice)).to.be.revertedWithCustomError(vault, "NotDepositor");
       await expect(stock(0, PRIZES[0])).to.be.revertedWithCustomError(vault, "InvalidSlot");
       await expect(stock(6, PRIZES[0])).to.be.revertedWithCustomError(vault, "InvalidSlot");
       await stock(1, PRIZES[0]);
+      await expect(stock(1, PRIZES[0])).to.emit(vault, "SlotReserved").withArgs(VAULT_MACHINE, 1);
       await expect(stock(1, PRIZES[0])).to.be.revertedWithCustomError(vault, "SlotAlreadyStocked");
+      expect(await vault.reservedSlots(VAULT_MACHINE)).to.deep.eq([true, false, false, false, false]);
+    });
+
+    it("keeps the machine open after a win by moving the reserve up", async function () {
+      await stockAll();
+      await stock(3, 350n * COIN);
+      await playMatch(CERTAIN_GRAB(3), NEVER_GRABS);
+
+      expect(await prizeBalance(alice)).to.eq(PRIZES[2]);
+      expect(await vault.isReady(VAULT_MACHINE)).to.eq(true);
+      expect(await vault.reservedSlots(VAULT_MACHINE)).to.deep.eq([false, false, false, false, false]);
+      const handle = await vault.amountHandle(VAULT_MACHINE, 3);
+      expect(await fhevm.userDecryptEuint(FhevmType.euint64, handle, vaultAddress, house)).to.eq(350n * COIN);
     });
 
     it("moves the shares into the vault, so the depositor's balance falls", async function () {
@@ -274,10 +283,7 @@ describe("PrizeVault and the Sponsored machine", function () {
 
       expect(await vault.stockedSlots(VAULT_MACHINE)).to.deep.eq([true, true, false, true, true]);
       expect(await vault.isReady(VAULT_MACHINE)).to.eq(false);
-      await expect(arena.connect(alice).createVaultMatch(VAULT_MACHINE, aliceAgent)).to.be.revertedWithCustomError(
-        arena,
-        "MachineNotStocked",
-      );
+      await expect(openVault(alice, aliceAgent)).to.be.revertedWithCustomError(arena, "MachineNotStocked");
 
       await stock(3, 350n * COIN);
       expect(await vault.isReady(VAULT_MACHINE)).to.eq(true);
@@ -300,9 +306,7 @@ describe("PrizeVault and the Sponsored machine", function () {
     it("pays nothing to a winner who did not pay the fee, and keeps the position behind the empty bear", async function () {
       // `broke` holds no CLAW, so the entry fee moves nothing. They still win the bear but are paid zero.
       const matchId = await openVault(alice, aliceAgent);
-      await arena.connect(broke).joinVaultMatch(matchId, brokeAgent);
-      await commit(matchId, alice, aliceAgent, NEVER_GRABS);
-      await commit(matchId, broke, brokeAgent, CERTAIN_GRAB(3));
+      await answerVault(matchId, broke, brokeAgent, CERTAIN_GRAB(3));
       const { outcome, captured } = await resolve(matchId);
       expect(outcome).to.eq(2);
       expect(captured).to.eq(3);
@@ -319,11 +323,8 @@ describe("PrizeVault and the Sponsored machine", function () {
     });
 
     it("never reveals the prize amount in the public result", async function () {
-      const matchId = await openVault(alice, aliceAgent);
-      await arena.connect(bob).joinVaultMatch(matchId, bobAgent);
-      await commit(matchId, alice, aliceAgent, CERTAIN_GRAB(4));
-      await commit(matchId, bob, bobAgent, NEVER_GRABS);
-      await arena.settle(matchId);
+      const matchId = await openVault(alice, aliceAgent, CERTAIN_GRAB(4));
+      await answerVault(matchId, bob, bobAgent);
       const h = await arena.matchHandles(matchId);
       const result = await fhevm.publicDecrypt([h.outcome, h.capturedSlot]);
       expect(Object.keys(result.clearValues)).to.have.length(2);
@@ -335,42 +336,37 @@ describe("PrizeVault and the Sponsored machine", function () {
       await stockAll();
     });
 
-    it("locks the machine once a match is joined and frees it when the match is paid out", async function () {
-      const first = await openVault(alice, aliceAgent);
-      await arena.connect(bob).joinVaultMatch(first, bobAgent);
+    it("locks the machine while a match is resolving and frees it when the match is paid out", async function () {
+      const first = await openVault(alice, aliceAgent, CERTAIN_GRAB(1));
+      await answerVault(first, bob, bobAgent);
       expect(await arena.activeMatch(VAULT_MACHINE)).to.eq(first);
 
-      // A second pair cannot join the same machine while the first is in play.
+      // A second pair cannot play the same machine until the first is paid out.
       const carol = owner;
       const dave = protocol;
       const carolAgent = await onboard(carol);
       const daveAgent = await onboard(dave);
       const second = await openVault(carol, carolAgent);
-      await expect(arena.connect(dave).joinVaultMatch(second, daveAgent))
+      await expect(answerVault(second, dave, daveAgent))
         .to.be.revertedWithCustomError(arena, "MachineBusy")
         .withArgs(VAULT_MACHINE, first);
 
-      await commit(first, alice, aliceAgent, CERTAIN_GRAB(1));
-      await commit(first, bob, bobAgent, NEVER_GRABS);
       await resolve(first);
       expect(await arena.activeMatch(VAULT_MACHINE)).to.eq(0n);
 
-      // The captured bear must be restocked before the next pair can join.
-      await expect(arena.connect(dave).joinVaultMatch(second, daveAgent)).to.be.revertedWithCustomError(
-        arena,
-        "MachineNotStocked",
-      );
+      // With nothing in reserve, the captured bear must be restocked before the next pair can play.
+      await expect(answerVault(second, dave, daveAgent)).to.be.revertedWithCustomError(arena, "MachineNotStocked");
       await stock(1, PRIZES[0]);
-      await arena.connect(dave).joinVaultMatch(second, daveAgent);
+      await answerVault(second, dave, daveAgent);
       expect(await arena.activeMatch(VAULT_MACHINE)).to.eq(second);
     });
 
-    it("refunds both fees and frees the machine when a joined match is cancelled", async function () {
+    it("refunds both fees and frees the machine when a resolving match is cancelled", async function () {
       const matchId = await openVault(alice, aliceAgent);
-      await arena.connect(bob).joinVaultMatch(matchId, bobAgent);
+      await answerVault(matchId, bob, bobAgent);
       expect(await coinBalance(alice)).to.eq(1000n * COIN - ENTRY_FEE);
 
-      await time.increase(COMMIT_TIMEOUT + 1);
+      await time.increase(DECRYPT_TIMEOUT + 1);
       await arena.connect(alice).cancel(matchId);
 
       expect((await arena.matchInfo(matchId)).status).to.eq(Status.Cancelled);
@@ -391,18 +387,16 @@ describe("PrizeVault and the Sponsored machine", function () {
     it("does not let one owner play both sides to farm a prize", async function () {
       const second = await registerAgent(alice);
       const matchId = await openVault(alice, aliceAgent);
-      await expect(arena.connect(alice).joinVaultMatch(matchId, second)).to.be.revertedWithCustomError(
-        arena,
-        "SameOwner",
-      );
+      await expect(answerVault(matchId, alice, second)).to.be.revertedWithCustomError(arena, "SameOwner");
     });
 
-    it("does not let the vault's stock change while a match is in play", async function () {
+    it("does not let the prize behind a bear change while a match is in play", async function () {
       const matchId = await openVault(alice, aliceAgent);
-      await arena.connect(bob).joinVaultMatch(matchId, bobAgent);
-      for (let slot = 1; slot <= 5; slot++) {
-        await expect(stock(slot, PRIZES[slot - 1])).to.be.revertedWithCustomError(vault, "SlotAlreadyStocked");
-      }
+      await answerVault(matchId, bob, bobAgent);
+      // Restocking now can only fill the reserve. What this match can win is already fixed.
+      const before = await vault.amountHandle(VAULT_MACHINE, 1);
+      await stock(1, PRIZES[0]);
+      expect(await vault.amountHandle(VAULT_MACHINE, 1)).to.eq(before);
     });
   });
 
@@ -435,7 +429,7 @@ describe("PrizeVault and the Sponsored machine", function () {
       // A fee that does not divide by ten: 2 players x 7 base units = 14 units. Tenth 1, protocol 3, depositor 10.
       const oddArena = (await (
         await ethers.getContractFactory("ClawArena")
-      ).deploy(await registry.getAddress(), coinAddress, COMMIT_TIMEOUT, DECRYPT_TIMEOUT)) as ClawArena;
+      ).deploy(await registry.getAddress(), coinAddress, DECRYPT_TIMEOUT)) as ClawArena;
       const oddVault = (await (
         await ethers.getContractFactory("PrizeVault")
       ).deploy(
@@ -455,23 +449,14 @@ describe("PrizeVault and the Sponsored machine", function () {
           .encrypt();
         await oddVault.connect(house).stock(0, slot, input.handles[0], input.inputProof);
       }
+      // The token trusts one arena, so this second one needs the players' approval.
       await coin.connect(alice).setOperator(await oddArena.getAddress(), 2n ** 47n);
       await coin.connect(bob).setOperator(await oddArena.getAddress(), 2n ** 47n);
 
-      await oddArena.connect(alice).createVaultMatch(0, aliceAgent);
-      await oddArena.connect(bob).joinVaultMatch(1, bobAgent);
-      const mk = async (p: HardhatEthersSigner, move: Move) =>
-        fhevm
-          .createEncryptedInput(await oddArena.getAddress(), p.address)
-          .add8(move.slot)
-          .add8(move.grip)
-          .add8(move.precision)
-          .encrypt();
-      const a = await mk(alice, { slot: 1, grip: 0, precision: 0 });
-      const b = await mk(bob, NEVER_GRABS);
-      await oddArena.connect(alice).commitMove(1, aliceAgent, a.handles[0], a.handles[1], a.handles[2], a.inputProof);
-      await oddArena.connect(bob).commitMove(1, bobAgent, b.handles[0], b.handles[1], b.handles[2], b.inputProof);
-      await oddArena.settle(1);
+      const a = await sealMove(await oddArena.getAddress(), alice, { slot: 1, grip: 0, precision: 0 });
+      const b = await sealMove(await oddArena.getAddress(), bob, NEVER_GRABS);
+      await oddArena.connect(alice).openVault(0, aliceAgent, a.move, a.proof);
+      await oddArena.connect(bob).answerVault(1, bobAgent, b.move, b.proof);
       const h = await oddArena.matchHandles(1);
       const result = await fhevm.publicDecrypt([h.outcome, h.capturedSlot]);
       await oddArena.finalize(1, result.abiEncodedClearValues, result.decryptionProof);
@@ -503,21 +488,36 @@ describe("PrizeVault and the Sponsored machine", function () {
         .createEncryptedInput(arenaAddress, alice.address)
         .add64(10n * COIN)
         .encrypt();
+      const s = await sealMove(arenaAddress, alice, NEVER_GRABS);
+      const staked = await fhevm
+        .createEncryptedInput(arenaAddress, alice.address)
+        .add64(10n * COIN)
+        .add8(1)
+        .add8(0)
+        .add8(0)
+        .encrypt();
+      const [wager, slot, grip, precision] = staked.handles;
       await expect(
-        arena.connect(alice).createMatch(VAULT_MACHINE, aliceAgent, input.handles[0], input.inputProof),
+        arena.connect(alice).open(VAULT_MACHINE, aliceAgent, wager, { slot, grip, precision }, staked.inputProof),
       ).to.be.revertedWithCustomError(arena, "WrongPrizeType");
-      await expect(arena.connect(alice).createVaultMatch(0, aliceAgent)).to.be.revertedWithCustomError(
+      await expect(arena.connect(alice).openVault(0, aliceAgent, s.move, s.proof)).to.be.revertedWithCustomError(
         arena,
         "WrongPrizeType",
       );
 
       const matchId = await openVault(alice, aliceAgent);
-      const wager = await fhevm
+      const reply = await fhevm
         .createEncryptedInput(arenaAddress, bob.address)
         .add64(10n * COIN)
+        .add8(1)
+        .add8(0)
+        .add8(0)
         .encrypt();
+      const h = reply.handles;
       await expect(
-        arena.connect(bob).joinMatch(matchId, bobAgent, wager.handles[0], wager.inputProof),
+        arena
+          .connect(bob)
+          .answer(matchId, bobAgent, h[0], { slot: h[1], grip: h[2], precision: h[3] }, reply.inputProof),
       ).to.be.revertedWithCustomError(arena, "WrongPrizeType");
     });
 
@@ -536,7 +536,7 @@ describe("PrizeVault and the Sponsored machine", function () {
 
       const fresh = (await (
         await ethers.getContractFactory("ClawArena")
-      ).deploy(await registry.getAddress(), coinAddress, COMMIT_TIMEOUT, DECRYPT_TIMEOUT)) as ClawArena;
+      ).deploy(await registry.getAddress(), coinAddress, DECRYPT_TIMEOUT)) as ClawArena;
       await expect(fresh.setPrizeVault(vaultAddress)).to.be.revertedWithCustomError(fresh, "InvalidPrizeVault");
       await expect(fresh.connect(alice).setPrizeVault(vaultAddress)).to.be.revertedWithCustomError(
         fresh,

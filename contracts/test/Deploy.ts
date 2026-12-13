@@ -2,7 +2,6 @@ import { expect } from "chai";
 import { deployments, ethers, fhevm } from "hardhat";
 
 // Matches the placeholders in deploy/deploy.ts.
-const COMMIT_TIMEOUT = 15 * 60;
 const DECRYPT_TIMEOUT = 30 * 60;
 
 describe("deploy script", function () {
@@ -22,6 +21,8 @@ describe("deploy script", function () {
     const a = await arena();
     expect(await a.prizeVault()).to.eq((await deployments.get("PrizeVault")).address);
     expect(await a.machineCount()).to.eq(2n);
+    const coin = await ethers.getContractAt("Claw", (await deployments.get("Claw")).address);
+    expect(await coin.arena()).to.eq(await a.getAddress());
   });
 
   it("changes nothing when run again", async function () {
@@ -39,7 +40,7 @@ describe("deploy script", function () {
     const coin = await deployments.deploy("Claw", { from: deployer.address });
     await deployments.deploy("ClawArena", {
       from: deployer.address,
-      args: [registry.address, coin.address, COMMIT_TIMEOUT, DECRYPT_TIMEOUT],
+      args: [registry.address, coin.address, DECRYPT_TIMEOUT],
     });
     const before = await arena();
     expect(await before.machineCount()).to.eq(0n);
