@@ -6,7 +6,6 @@
 const STAND_IN = "/images/placeholder";
 
 export const ART = {
-  machines: { wager: `${STAND_IN}/machine-wager.webp`, sponsored: `${STAND_IN}/machine-sponsored.webp` },
   bears: {
     0: `${STAND_IN}/bear-common.webp`,
     1: `${STAND_IN}/bear-rare.webp`,
@@ -19,6 +18,8 @@ export const ART = {
     middle: `${STAND_IN}/claw-middle.webp`,
     right: `${STAND_IN}/claw-right.webp`,
   },
+  /** Folder of the two machines cut into layers, and of what drifts around them on the machines page. */
+  showpiece: `${STAND_IN}/showpiece`,
   rivals: {
     computer: "/images/rivals/computer.svg",
     player: "/images/rivals/player.svg",

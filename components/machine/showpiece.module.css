@@ -1,0 +1,208 @@
+.showpiece {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 948 / 1552;
+  overflow: visible;
+}
+
+/* Calm on its own: the bear breathes, blinks, looks up at the claw and now and then gives a little hop. */
+.breathe {
+  animation: breathe 4.2s ease-in-out infinite;
+}
+
+.tilt {
+  animation: look 8s ease-in-out infinite;
+}
+
+.hop {
+  animation: hop-now-and-then 9s ease-in-out infinite;
+}
+
+.blink {
+  opacity: 0;
+  animation: blink 4.6s step-end infinite;
+}
+
+.blink path {
+  fill: none;
+  stroke: #6b3a34;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+/* The two bears keep their own time. */
+.showpiece[data-name="sponsored"] :is(.breathe, .tilt, .hop, .blink) {
+  animation-delay: -3.1s;
+}
+
+/* Livelier while the player points at a machine. */
+a:hover .hop,
+a:focus-visible .hop {
+  animation: hop 1.3s ease-in-out infinite;
+}
+
+a:hover .tilt,
+a:focus-visible .tilt {
+  animation: look-closely 2.6s ease-in-out infinite;
+}
+
+/* The grab: the claw drops, closes on the bear and lifts it. MachineDoor opens the game as it ends. */
+.showpiece[data-grabbing="true"] .hop,
+.showpiece[data-grabbing="true"] .breathe,
+.showpiece[data-grabbing="true"] .tilt {
+  animation: none;
+}
+
+.showpiece[data-grabbing="true"] .claw {
+  animation: drop-and-lift 0.85s ease-in-out forwards;
+}
+
+.showpiece[data-grabbing="true"] .rod {
+  animation: pay-out 0.85s ease-in-out forwards;
+}
+
+.showpiece[data-grabbing="true"] .closeLeft {
+  animation: close-left 0.85s ease-in-out forwards;
+}
+
+.showpiece[data-grabbing="true"] .closeRight {
+  animation: close-right 0.85s ease-in-out forwards;
+}
+
+.showpiece[data-grabbing="true"] .carried {
+  animation: carried 0.85s ease-in-out forwards;
+}
+
+@keyframes breathe {
+  50% {
+    transform: scale(1.014, 1.026);
+  }
+}
+
+@keyframes look {
+  0%,
+  42%,
+  100% {
+    transform: rotate(0);
+  }
+  52%,
+  66% {
+    transform: rotate(6deg);
+  }
+  76%,
+  88% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes look-closely {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(8deg);
+  }
+  70% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes hop {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  12% {
+    transform: translateY(0) scale(1.05, 0.93);
+  }
+  30% {
+    transform: translateY(-38px) scale(0.97, 1.04);
+  }
+  48% {
+    transform: translateY(0) scale(1.04, 0.95);
+  }
+}
+
+@keyframes hop-now-and-then {
+  0%,
+  82%,
+  94%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  84% {
+    transform: translateY(0) scale(1.04, 0.95);
+  }
+  88% {
+    transform: translateY(-24px) scale(0.98, 1.03);
+  }
+  92% {
+    transform: translateY(0) scale(1.02, 0.97);
+  }
+}
+
+@keyframes blink {
+  0% {
+    opacity: 0;
+  }
+  94% {
+    opacity: 1;
+  }
+  97% {
+    opacity: 0;
+  }
+}
+
+@keyframes drop-and-lift {
+  40%,
+  55% {
+    transform: translateY(130px);
+  }
+}
+
+/* The rod is 42 tall, so this keeps its end on the claw 130 lower. */
+@keyframes pay-out {
+  40%,
+  55% {
+    transform: scaleY(4.1);
+  }
+}
+
+@keyframes close-left {
+  40% {
+    transform: rotate(0);
+  }
+  55%,
+  100% {
+    transform: rotate(-9deg);
+  }
+}
+
+@keyframes close-right {
+  40% {
+    transform: rotate(0);
+  }
+  55%,
+  100% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes carried {
+  55% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-130px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showpiece * {
+    animation: none !important;
+  }
+}

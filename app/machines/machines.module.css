@@ -5,7 +5,7 @@
 
 /* The homepage painting, washed out, so the two machines stand in the same world. */
 .sky {
-  z-index: -1;
+  z-index: -2;
   object-fit: cover;
   object-position: center bottom;
   opacity: 0.42;
@@ -47,11 +47,19 @@
   filter: drop-shadow(0 24px 22px rgb(96 62 74 / 0.22));
 }
 
-.cabinet img {
-  height: 100%;
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
+/* The machines float a little, each on its own time. */
+.cabinet > * {
+  animation: float 7s ease-in-out infinite;
+}
+
+.machines li + li .cabinet > * {
+  animation-delay: -3.5s;
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-9px);
+  }
 }
 
 .machine:hover .cabinet,
@@ -133,5 +141,9 @@
 @media (prefers-reduced-motion: reduce) {
   .cabinet {
     transition: none;
+  }
+
+  .cabinet > * {
+    animation: none;
   }
 }
