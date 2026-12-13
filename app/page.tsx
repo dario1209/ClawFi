@@ -22,11 +22,10 @@ export default function Home() {
           sizes="(max-aspect-ratio: 1672/941) 178vh, 100vw"
           className="hero__image"
         />
-        {/* No visible label: the glowing joystick and button are the invitation. The name is for screen readers. */}
+        {/* No visible label: the glowing joystick is the invitation. The name is for screen readers. */}
         <Link href="/machines" className="hero__play" aria-label="Play">
           <span className="hero__glow hero__glow--bear" aria-hidden="true" />
           <span className="hero__glow hero__glow--stick" aria-hidden="true" />
-          <span className="hero__glow hero__glow--button" aria-hidden="true" />
         </Link>
       </div>
     </main>
