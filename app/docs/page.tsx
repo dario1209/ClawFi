@@ -1,0 +1,331 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import docsWorld from "../../public/images/docs-world.webp";
+import { Showpiece } from "@/components/machine/Showpiece";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { WarmUp } from "@/components/site/WarmUp";
+import { PERSONALITIES, PERSONALITY_COPY } from "@/lib/agent/policy";
+import { ART } from "@/lib/art";
+import { BEARS, grabChance, TIER_NAMES, type Tier } from "@/lib/game/rules";
+import styles from "./docs.module.css";
+
+export const metadata: Metadata = {
+  title: "How to play · ClawFi",
+  description: "Pick a bear, split your strength and drop the claw. Everything you need to play ClawFi.",
+};
+
+const SECTIONS = [
+  ["start", "How to play"],
+  ["machines", "The machines"],
+  ["bears", "The bears"],
+  ["winning", "Winning"],
+  ["secrets", "Secrets"],
+  ["shelf", "My bears"],
+  ["coins", "Test coins"],
+  ["questions", "Questions"],
+] as const;
+
+const STEPS = [
+  ["Pick a bear", "Move the claw over one of the five bears. Drag it, use the joystick or the arrow keys, or just tap a bear."],
+  ["Split your strength", "You have 100 points. Share them between grip and a steady hand."],
+  ["Drop the claw", "Press Drop the claw. Your choice is sealed, so your rival cannot see or answer it."],
+  ["See who caught it", "Both claws come down. Only the winner and the bear they caught are shown."],
+] as const;
+
+const MACHINES = [
+  {
+    id: "wager",
+    name: "The Wager machine",
+    motto: "Beat your rival.",
+    intro: "A duel for the pot. You choose what to risk, and nobody else sees the amount.",
+    facts: [
+      ["You put in", "A secret wager in CLAW, ZAMA, USDC, USDT or WETH: 5, 10 or 25 (WETH: 0.05, 0.1 or 0.25)"],
+      ["Winner gets", "The pot, which is twice the smaller wager"],
+      ["If you wagered more", "Everything above your rival’s wager comes back to you"],
+      ["On a draw", "Both wagers come back"],
+      ["Your rival", "Someone playing with the same coin as you"],
+    ],
+    play: "Play the Wager machine",
+  },
+  {
+    id: "sponsored",
+    name: "The Sponsored machine",
+    motto: "Win what is hidden.",
+    intro: "Every bear guards a prize. How much it is worth stays a secret, so no bear is a sure thing.",
+    facts: [
+      ["You put in", "10 CLAW for each turn"],
+      ["Winner gets", "The hidden prize behind the bear they caught"],
+      ["If you lose", "Your 10 CLAW entry is spent"],
+      ["On a draw", "The bears stay in the machine, and the entry is not returned"],
+      ["Taking turns", "One match at a time, so no two players win the same prize"],
+    ],
+    play: "Play the Sponsored machine",
+  },
+] as const;
+
+const TIERS: readonly Tier[] = [0, 1, 2];
+const TIER_LINES: Record<Tier, string> = {
+  0: "Three of them. Easy to hold.",
+  1: "Just one. Needs a firm grip.",
+  2: "The prize everyone wants. Needs a very firm grip.",
+};
+const GRIPS = [100, 70, 50];
+const chance = (tier: Tier, grip: number) => Math.round(grabChance(BEARS.find((b) => b.tier === tier)!.slot, grip) * 100);
+
+const RIVALS = [
+  ["player", "Another player", "You meet a real person when one is waiting or has just been playing."],
+  ["agent", "An agent", "Another player’s agent, playing while its owner is away."],
+  ["computer", "The computer", "When nobody is around, the machine’s own player takes the other claw."],
+] as const;
+
+const QUESTIONS = [
+  ["Do I need to sign up?", "No. There is nothing to install and no form to fill in. Your account is made for you the first time you visit."],
+  ["Why does a match take a moment?", "Both moves stay sealed while the result is worked out, and that takes longer than an ordinary game. The first visit is the slowest, while your claw is set up."],
+  ["What if something goes wrong?", "Your coins are safe. A match that did not finish is completed or refunded when you next play."],
+  ["Can I practice for free?", "If a live match cannot be played, you are offered a practice match against the computer, with nothing at stake."],
+  ["Is any of this real money?", "No. ClawFi runs on a test network. The coins and prizes have no value."],
+] as const;
+
+export default function DocsPage() {
+  return (
+    <main className={`page ${styles.world}`}>
+      <div className={styles.sky}>
+        <Image src={docsWorld} alt="" fill preload placeholder="blur" sizes="(max-aspect-ratio: 1672/941) 178vh, 100vw" />
+      </div>
+      <SiteHeader current="/docs" />
+      <WarmUp />
+
+      <div className={styles.column}>
+        <header className={styles.hero}>
+          <p className={styles.eyebrow}>Player guide</p>
+          <h1>How to play ClawFi</h1>
+          <p className={styles.lead}>
+            Two claws, five teddy bears and one painted machine. Choose in secret, drop your claw, and catch a better
+            bear than your rival.
+          </p>
+          <Link href="/machines" className={styles.button}>
+            Play now
+          </Link>
+        </header>
+
+        <nav className={styles.contents} aria-label="On this page">
+          {SECTIONS.map(([id, label]) => (
+            <a key={id} href={`#${id}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
+
+        <section id="start" className={styles.card}>
+          <h2>A match in four steps</h2>
+          <ol className={styles.steps}>
+            {STEPS.map(([title, text]) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section id="machines" className={styles.card}>
+          <h2>The two machines</h2>
+          <p>Both play the same way. What changes is why you play.</p>
+          <div className={styles.machines}>
+            {MACHINES.map((machine) => (
+              <article key={machine.id} className={styles.machine} data-machine={machine.id}>
+                <div className={styles.cabinet}>
+                  <Showpiece name={machine.id} grabbing={false} />
+                </div>
+                <p className={styles.motto}>{machine.motto}</p>
+                <h3>{machine.name}</h3>
+                <p>{machine.intro}</p>
+                <dl>
+                  {machine.facts.map(([term, value]) => (
+                    <div key={term}>
+                      <dt>{term}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <Link href={`/play/${machine.id}`} className={styles.button}>
+                  {machine.play}
+                </Link>
+              </article>
+            ))}
+          </div>
+          <p className={styles.note}>
+            Sponsored entries are shared out: 60% to whoever stocked the prizes, 30% to ClawFi and 10% to a rewards
+            pool.
+          </p>
+        </section>
+
+        <section id="bears" className={styles.card}>
+          <h2>Meet the bears</h2>
+          <ul className={styles.bears}>
+            {TIERS.map((tier) => (
+              <li key={tier}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small local cut-out */}
+                <img src={ART.bears[tier]} alt="" />
+                <h3>{TIER_NAMES[tier]}</h3>
+                <p>{TIER_LINES[tier]}</p>
+              </li>
+            ))}
+          </ul>
+
+          <h3>Grip or steady hand?</h3>
+          <p>
+            <strong>Grip</strong> is what holds the bear. A <strong>steady hand</strong> decides who gets there first when
+            you both reach for the same one. Every point you give to one is taken from the other.
+          </p>
+          <table className={styles.odds}>
+            <caption>How often your claw holds, out of 100</caption>
+            <thead>
+              <tr>
+                <th scope="col">Your grip</th>
+                {TIERS.map((tier) => (
+                  <th key={tier} scope="col">
+                    {TIER_NAMES[tier]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {GRIPS.map((grip) => (
+                <tr key={grip}>
+                  <th scope="row">{grip}</th>
+                  {TIERS.map((tier) => (
+                    <td key={tier}>{chance(tier, grip)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section id="winning" className={styles.card}>
+          <h2>Who wins</h2>
+          <ul className={styles.list}>
+            <li>
+              <strong>The rarer bear wins.</strong> Legendary beats Rare, Rare beats Common, and any bear beats an empty
+              claw.
+            </li>
+            <li>
+              <strong>Matching bears are a draw.</strong> So are two empty claws.
+            </li>
+            <li>
+              <strong>Both after the same bear?</strong> The steadier hand grabs first. If it slips, the other claw gets
+              its turn. Equally steady hands are settled by a coin flip.
+            </li>
+          </ul>
+          <p className={styles.tip}>
+            <strong>A thought before you drop:</strong> the Legendary bear needs a lot of grip, which leaves little for a
+            steady hand. A rival who guesses where you are going can get there first.
+          </p>
+
+          <h3>Who is on the other claw</h3>
+          <ul className={styles.rivals}>
+            {RIVALS.map(([who, title, text]) => (
+              <li key={who}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small local drawing */}
+                <img src={ART.rivals[who]} alt="" width={72} height={72} />
+                <div>
+                  <h4>{title}</h4>
+                  <p>{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section id="secrets" className={styles.card}>
+          <h2>What stays secret</h2>
+          <p>
+            Your move is locked away before the two are compared, using the Zama Protocol. Your rival cannot peek, and
+            moving second gives no advantage.
+          </p>
+          <div className={styles.secrets}>
+            <div>
+              <h3>Only you see</h3>
+              <ul>
+                <li>The bear you aimed for</li>
+                <li>Your grip and steady hand</li>
+                <li>Your wager</li>
+                <li>How many coins you have</li>
+                <li>What a prize you won is worth</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Everyone sees</h3>
+              <ul>
+                <li>Who won</li>
+                <li>Which bear was caught</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="shelf" className={styles.card}>
+          <h2>My bears</h2>
+          <p>
+            <Link href="/dashboard">Your own page</Link> holds your coins, your match record and a shelf of every kind of
+            bear you have won.
+          </p>
+
+          <h3>Your agent</h3>
+          <p>Give your agent a name and a personality:</p>
+          <ul className={styles.personalities}>
+            {PERSONALITIES.map((personality) => (
+              <li key={personality}>
+                <strong>{PERSONALITY_COPY[personality].title}</strong>
+                <span>{PERSONALITY_COPY[personality].line}</span>
+              </li>
+            ))}
+          </ul>
+
+          <h3>Autoplay</h3>
+          <p>
+            Switch on autoplay and your agent keeps playing the Wager machine with CLAW while you are away, choosing its
+            moves in its own style. You set the wager and the most it may risk in total. It plays at most one match every
+            few minutes, stays on for up to seven days, and you can switch it off at any time.
+          </p>
+
+          <h3>Your save code</h3>
+          <p>
+            There is no password. Your save code brings your bears and CLAW to another device, or back if your browser
+            is cleared. Keep it somewhere safe: anyone who has it can play as you.
+          </p>
+        </section>
+
+        <section id="coins" className={styles.card}>
+          <h2>Free test coins</h2>
+          <p>
+            You start with CLAW. The faucet hands out more, along with test versions of ZAMA, USDC, USDT and WETH. CLAW
+            pours once a day. None of these coins has any value.
+          </p>
+          <Link href="/faucet" className={styles.button}>
+            Visit the faucet
+          </Link>
+        </section>
+
+        <section id="questions" className={styles.card}>
+          <h2>Questions</h2>
+          {QUESTIONS.map(([question, answer]) => (
+            <details key={question}>
+              <summary>{question}</summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </section>
+
+        <footer className={styles.ready}>
+          <h2>The bears are waiting</h2>
+          <Link href="/machines" className={styles.button}>
+            Choose your machine
+          </Link>
+        </footer>
+      </div>
+    </main>
+  );
+}

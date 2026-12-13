@@ -1,0 +1,428 @@
+.world {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The painting holds still while the guide scrolls over it. */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+
+.sky img {
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.column {
+  width: min(820px, 100%);
+  margin: 0 auto;
+  padding: 0 16px 72px;
+  font-size: 1.02rem;
+  line-height: 1.6;
+}
+
+.column h1,
+.column h2,
+.column h3 {
+  font-family: var(--font-display), serif;
+  line-height: 1.15;
+}
+
+.column h2 {
+  margin: 0 0 14px;
+  font-size: clamp(1.8rem, 4vw, 2.3rem);
+}
+
+.column h3 {
+  margin: 26px 0 6px;
+  font-size: 1.45rem;
+}
+
+.column p {
+  margin: 0 0 12px;
+}
+
+.column a:focus-visible,
+.column summary:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  padding: 12px 0 8px;
+  text-align: center;
+}
+
+/* Soft paper light behind the words, so the painted sun never competes with them. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -14% 0;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgb(251 245 240 / 0.96) 60%, rgb(251 245 240 / 0));
+  pointer-events: none;
+}
+
+.hero h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2.6rem, 7vw, 4.2rem);
+}
+
+.hero .lead {
+  max-width: 34rem;
+  margin: 0 auto 20px;
+  font-size: 1.15rem;
+}
+
+.column .eyebrow,
+.column .motto {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b9473a;
+}
+
+.button {
+  display: inline-block;
+  padding: 11px 34px;
+  border-radius: 999px;
+  background: var(--coral);
+  color: var(--ink-deep);
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.2s;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+}
+
+/* Follows the reader down the page. */
+.contents {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 24px 0;
+  padding: 8px;
+  background: rgb(255 253 251 / 0.95);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  box-shadow: 0 14px 34px -22px rgb(96 62 74 / 0.5);
+}
+
+.contents a {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.contents a:hover {
+  background: #fbeee6;
+}
+
+.card {
+  margin-bottom: 24px;
+  padding: clamp(22px, 4vw, 40px);
+  background: rgb(255 253 251 / 0.95);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: 0 22px 50px -34px rgb(96 62 74 / 0.55);
+  scroll-margin-top: 110px;
+}
+
+.card > :last-child {
+  margin-bottom: 0;
+}
+
+.card p a {
+  color: inherit;
+  font-weight: 700;
+}
+
+.card p a.button {
+  color: var(--ink-deep);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: var(--coral);
+  color: var(--ink-deep);
+  font-weight: 800;
+}
+
+.steps h3 {
+  margin: 0 0 4px;
+}
+
+.steps p {
+  margin: 0;
+}
+
+.machines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.machine {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fff;
+}
+
+.machine h3 {
+  margin-top: 0;
+}
+
+.cabinet {
+  display: flex;
+  justify-content: center;
+  height: 260px;
+  margin-bottom: 14px;
+}
+
+.machine dl {
+  margin: 4px 0 20px;
+}
+
+.machine dl div {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.machine dt {
+  font-size: 0.8rem;
+  font-weight: 800;
+  opacity: 0.75;
+}
+
+.machine dd {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.machine .button {
+  margin-top: auto;
+}
+
+.column .note {
+  margin: 0;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.bears {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.bears img {
+  width: min(130px, 100%);
+  height: auto;
+}
+
+.bears h3 {
+  margin: 4px 0 2px;
+}
+
+.bears p {
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.odds {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.odds caption {
+  padding-bottom: 8px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.odds th,
+.odds td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.odds thead th {
+  font-size: 0.85rem;
+}
+
+.list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.list li {
+  margin-bottom: 10px;
+}
+
+.column .tip {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: #fbeee6;
+}
+
+.rivals {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rivals li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.rivals img {
+  flex: none;
+}
+
+.rivals h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.rivals p {
+  margin: 0;
+}
+
+.secrets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.secrets > div {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+}
+
+.secrets h3 {
+  margin: 0 0 8px;
+}
+
+.secrets ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.personalities {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.personalities li {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  line-height: 1.45;
+}
+
+.card details {
+  border-top: 1px solid var(--line);
+}
+
+.card summary {
+  padding: 12px 0;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.card details p {
+  margin: 0 0 14px;
+}
+
+.ready {
+  margin-top: 40px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .steps,
+  .machines,
+  .secrets,
+  .personalities {
+    grid-template-columns: 1fr;
+  }
+
+  /* A second sticky row would take too much of a small screen. */
+  .contents {
+    position: static;
+  }
+
+  .card {
+    scroll-margin-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.world) {
+    scroll-behavior: smooth;
+  }
+}
