@@ -29,14 +29,26 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deploy, execute } = hre.deployments;
 
   const registry = await deploy("AgentRegistry", { from: deployer, log: true });
-  const coin = await deploy("Claw", { from: deployer, log: true });
+  let coin = await deploy("Claw", { from: deployer, log: true });
   // The other tokens a Wager match can be played with only exist on the test network.
   const onTestNetwork = hre.network.name === "sepolia";
-  const arena = await deploy("ClawArena", {
-    from: deployer,
-    log: true,
-    args: [registry.address, coin.address, onTestNetwork ? FAUCET_TOKENS.map((t) => t[1]) : [], DECRYPT_TIMEOUT],
-  });
+  const others = onTestNetwork ? FAUCET_TOKENS.map((t) => t[1]) : [];
+  const deployArena = () =>
+    deploy("ClawArena", {
+      from: deployer,
+      log: true,
+      args: [registry.address, coin.address, others, DECRYPT_TIMEOUT],
+    });
+  let arena = await deployArena();
+
+  // CLAW names its arena once. When the arena has changed and CLAW has not, the saved CLAW still belongs to the old
+  // one, so a fresh CLAW is needed, and then an arena that stakes it.
+  const bound = await hre.deployments.read("Claw", "arena");
+  if (bound !== ZeroAddress && bound !== arena.address) {
+    await hre.deployments.delete("Claw");
+    coin = await deploy("Claw", { from: deployer, log: true });
+    arena = await deployArena();
+  }
 
   // The prize token: test vault shares (a mock ERC-4626) wrapped as a confidential ERC-7984 token.
   const asset = await deploy("MockYieldAsset", { from: deployer, log: true });

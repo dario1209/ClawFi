@@ -51,4 +51,21 @@ describe("deploy script", function () {
     expect(await a.prizeVault()).to.eq((await deployments.get("PrizeVault")).address);
     expect(await a.machineCount()).to.eq(2n);
   });
+
+  it("issues a fresh CLAW when the saved one belongs to an earlier arena", async function () {
+    // CLAW's code is unchanged between these runs, so only its link to the old arena says it cannot be reused.
+    const [deployer, earlierArena] = await ethers.getSigners();
+    await deployments.run(["no-such-tag"], fresh);
+    const old = await deployments.deploy("Claw", { from: deployer.address });
+    await deployments.execute("Claw", { from: deployer.address }, "setArena", earlierArena.address);
+
+    await deployments.run(["ClawFi"], again);
+
+    const coin = await ethers.getContractAt("Claw", (await deployments.get("Claw")).address);
+    const a = await arena();
+    expect(await coin.getAddress()).to.not.eq(old.address);
+    expect(await coin.arena()).to.eq(await a.getAddress());
+    expect(await a.stakeToken()).to.eq(await coin.getAddress());
+    expect(await a.machineCount()).to.eq(2n);
+  });
 });
