@@ -1,6 +1,6 @@
 import { readChainConfig, ConfigError } from "../chain/config";
 import { createProvider, ethersGuestChain } from "./chain";
-import { requestGuestFunds } from "./client";
+import { requestGuestSetup } from "./client";
 import { onboardGuest, OnboardError, type OnboardStep } from "./onboard";
 import { browserStore, StorageUnavailableError } from "./storage";
 import { loadOrCreateGuest } from "./wallet";
@@ -38,7 +38,7 @@ export function describeError(error: unknown): string {
   if (error instanceof StorageUnavailableError) {
     return "Your browser is blocking saved data, which the game needs to remember you. Allow it, then reload.";
   }
-  if (error instanceof OnboardError && error.code === "funding-timeout") {
+  if (error instanceof OnboardError && error.code === "setup-timeout") {
     return "Setting up your claw is taking longer than expected. Please try again.";
   }
   return "We could not set up your claw. Please try again.";
@@ -47,17 +47,16 @@ export function describeError(error: unknown): string {
 /** Starts setup unless it is already running or done. Safe to call from every mount and every retry button. */
 export function startGuest(): void {
   if (state.phase === "working" || state.phase === "ready") return;
-  set({ phase: "working", step: "funds" });
+  set({ phase: "working", step: "setup" });
 
   void (async () => {
     try {
       const config = readChainConfig();
       const { wallet } = loadOrCreateGuest(browserStore());
-      const chain = ethersGuestChain(wallet, createProvider(config), config);
+      const chain = ethersGuestChain(wallet.address, createProvider(config), config);
       const result = await onboardGuest({
         chain,
-        fund: requestGuestFunds,
-        store: browserStore(),
+        setUp: requestGuestSetup,
         onStep: (step) => set({ phase: "working", step }),
       });
       set({ phase: "ready", ...result });

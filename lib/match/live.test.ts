@@ -1,118 +1,166 @@
 import { describe, expect, it, vi } from "vitest";
-import { playHouseTurn } from "../house/turn";
 import { memoryStore } from "../guest/storage";
-import { Status } from "./arena";
-import { fakeArena, fakeRelayer } from "./fake";
+import { Status, TakenError } from "./arena";
+import { addressOf, fakeArena, fakeRelayer } from "./fake";
 import { createLiveSource, type LiveDeps } from "./live";
 import { pendingMatches } from "./pending";
 
 const move = { slot: 3, grip: 70, precision: 30 } as const;
 const PLAYER = 1n;
 const HOUSE = 2n;
+const RIVAL = 3n;
+const sealed = { handles: ["a", "b", "c", "d"], proof: "0x" };
 
-function setup(overrides: Partial<LiveDeps> = {}, outcome = 1n, slot = 3n) {
+function setup(overrides: Partial<LiveDeps> = {}, outcome = 2n, slot = 3n) {
   const chain = fakeArena();
   const relayer = fakeRelayer(outcome, slot);
   const pending = pendingMatches(memoryStore());
-  const askHouse = (matchId: bigint) =>
-    playHouseTurn(
-      {
-        player: "0xhouse",
-        agentId: HOUSE,
-        arenaAddress: "0xarena",
-        arena: chain.seat(HOUSE),
-        relayer,
-        wager: 25n,
-        pickMove: () => move,
-      },
-      matchId,
-    );
+  const house = {
+    address: addressOf(HOUSE),
+    answer: vi.fn(async (matchId: bigint) => void (await chain.seat(HOUSE).answer(matchId, HOUSE, sealed))),
+    restock: vi.fn(),
+  };
   const source = createLiveSource({
-    player: "0xplayer",
+    player: addressOf(PLAYER),
     agentId: PLAYER,
+    machineId: 0,
     arenaAddress: "0xarena",
     arena: chain.seat(PLAYER),
     relayer: async () => relayer,
     pending,
     ensureFunds: async () => {},
-    askHouse,
+    house,
     pollMs: 1,
+    rivalWaitMs: 20,
+    payoutGraceMs: 5,
+    now: () => 50,
     ...overrides,
   });
-  const play = (progress: string[] = []) =>
-    source.play(move, (step) => progress.push(step), new AbortController().signal, 10);
-  return { chain, pending, play, source };
+  const play = (progress: string[] = [], signal = new AbortController().signal) =>
+    source.play(move, (step) => progress.push(step), signal, 10);
+  const houseChallenge = () => chain.seat(HOUSE).open(0, HOUSE, sealed);
+  return { chain, pending, play, source, house, houseChallenge, relayer };
 }
 
 describe("a live match", () => {
-  it("runs from wager to payout and reports the public result", async () => {
-    const { chain, pending, play } = setup();
+  it("answers the house's waiting challenge in one step and reports the result", async () => {
+    const { chain, pending, play, house, houseChallenge } = setup();
+    await houseChallenge();
     const progress: string[] = [];
 
     await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3 });
-    expect(progress).toEqual(["placing-wager", "waiting-for-opponent", "locking-in", "working-out-result"]);
+    expect(progress).toEqual(["placing-wager", "locking-in", "working-out-result"]);
+    expect(house.answer).not.toHaveBeenCalled();
+    expect(house.restock).toHaveBeenCalled();
     // The payout carries on behind the result.
     await vi.waitFor(() => expect(chain.matches.get(1n)?.status).toBe(Status.Settled));
     await vi.waitFor(() => expect(pending.list()).toEqual([]));
+    expect(chain.calls).toEqual(["open:2", "answer:1", "finalize"]);
+  });
+
+  it("answers a real player who is waiting, ahead of the house", async () => {
+    const { chain, play, house, houseChallenge } = setup();
+    await houseChallenge();
+    const theirs = await chain.seat(RIVAL).open(0, RIVAL, sealed);
+
+    await play();
+    expect(chain.matches.get(theirs)?.agentB).toBe(PLAYER);
+    expect(house.restock).not.toHaveBeenCalled();
+  });
+
+  it("asks the house straight away when it has nothing waiting and nobody is around", async () => {
+    const { chain, play, house } = setup({ rivalWaitMs: 60_000 }, 1n);
+    const progress: string[] = [];
+
+    await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3 });
+    expect(progress).toEqual(["placing-wager", "locking-in", "waiting-for-opponent", "working-out-result"]);
+    expect(house.answer).toHaveBeenCalledWith(1n);
+    await vi.waitFor(() => expect(chain.matches.get(1n)?.status).toBe(Status.Settled));
+  });
+
+  it("gives a player who has just been playing a moment to take the challenge", async () => {
+    const { chain, play, house } = setup();
+    const earlier = await chain.seat(RIVAL).open(0, RIVAL, sealed);
+    await chain.seat(RIVAL).cancel(earlier);
+    // The rival answers shortly after the challenge appears.
+    const timer = setInterval(() => {
+      if (chain.matches.get(2n)?.status === Status.Open) void chain.seat(RIVAL).answer(2n, RIVAL, sealed);
+    }, 2);
+
+    await play();
+    clearInterval(timer);
+    expect(house.answer).not.toHaveBeenCalled();
+    // The one who answered pays out; here it never does, so the challenger steps in after a moment.
+    await vi.waitFor(() => expect(chain.matches.get(2n)?.status).toBe(Status.Settled));
+  });
+
+  it("moves to another challenge when one is taken first", async () => {
+    const chain = fakeArena();
+    const arena = chain.seat(PLAYER);
+    const answer = arena.answer;
+    let first = true;
+    arena.answer = async (...args) => {
+      if (first) {
+        first = false;
+        chain.matches.get(args[0])!.status = Status.Resolving;
+        throw new TakenError(args[0]);
+      }
+      return answer(...args);
+    };
+    await chain.seat(HOUSE).open(0, HOUSE, sealed);
+    await chain.seat(HOUSE).open(0, HOUSE, sealed);
+    const { play } = setup({ arena });
+
+    await play();
+    expect(chain.calls.filter((c) => c === "answer:1")).toHaveLength(1);
   });
 
   it("uses the values sealed while the player was aiming", async () => {
-    const relayer = fakeRelayer();
+    const { source, play, houseChallenge, relayer } = setup();
+    await houseChallenge();
     const create = vi.spyOn(relayer, "createEncryptedInput");
-    const { source, play } = setup({ relayer: async () => relayer });
 
     source.prepare!(move, 10);
     source.prepare!(move, 10);
     await play();
-    expect(create).toHaveBeenCalledTimes(2); // one wager and one move; the house has its own relayer
+    expect(create).toHaveBeenCalledTimes(1); // the stake and the move travel together
   });
 
   it("reads a draw with no bear", async () => {
-    const { play } = setup({}, 0n, 0n);
+    const { play, houseChallenge } = setup({}, 0n, 0n);
+    await houseChallenge();
     await expect(play()).resolves.toEqual({ winner: "draw", capturedSlot: null });
   });
 
-  it("takes the wager back when the house will not play", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { chain, pending, play } = setup({ askHouse: async () => Promise.reject(new Error("closed")) });
+  it("takes the challenge back when the house will not play", async () => {
+    const { chain, pending, play, house } = setup();
+    house.answer.mockRejectedValue(new Error("closed"));
 
     await expect(play()).rejects.toThrow("closed");
     expect(chain.matches.get(1n)?.status).toBe(Status.Cancelled);
     expect(pending.list()).toEqual([]);
   });
 
-  it("keeps an unfinished match and completes it before the next one", async () => {
+  it("says so when the Sponsored machine is being refilled", async () => {
+    const { chain, play } = setup({ machineId: 1 });
+    await chain.seat(HOUSE).open(1, HOUSE, { handles: ["a", "b", "c"], proof: "0x" });
+    chain.state.stocked = false;
+    await expect(play()).rejects.toThrow("being refilled");
+  });
+
+  it("keeps a match it could not reveal and finishes it later", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const chain = fakeArena();
-    const relayer = fakeRelayer();
+    const { chain, pending, play, source, houseChallenge, relayer } = setup();
+    await houseChallenge();
     const good = relayer.publicDecrypt;
     relayer.publicDecrypt = async () => Promise.reject(new Error("relayer down"));
-    const arena = chain.seat(PLAYER);
-    const pending = pendingMatches(memoryStore());
-    const source = createLiveSource({
-      player: "0xplayer",
-      agentId: PLAYER,
-      arenaAddress: "0xarena",
-      arena,
-      relayer: async () => relayer,
-      pending,
-      ensureFunds: async () => {},
-      askHouse: async (id) => {
-        const house = chain.seat(HOUSE);
-        await house.join(id, HOUSE, { handles: [], proof: "0x" });
-        await house.commit(id, HOUSE, { handles: [], proof: "0x" });
-      },
-      pollMs: 1,
-    });
-    const play = () => source.play(move, () => {}, new AbortController().signal);
 
     await expect(play()).rejects.toThrow("relayer down");
     expect(pending.list()).toEqual([1n]);
 
     relayer.publicDecrypt = good;
-    await play();
+    await source.tidy!();
     expect(chain.matches.get(1n)?.status).toBe(Status.Settled);
-    await vi.waitFor(() => expect(chain.matches.get(2n)?.status).toBe(Status.Settled));
-    await vi.waitFor(() => expect(pending.list()).toEqual([]));
+    expect(pending.list()).toEqual([]);
   });
 });

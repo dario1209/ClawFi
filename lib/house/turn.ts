@@ -1,8 +1,9 @@
 import type { Move } from "../game/rules";
-import { Status, WAGER_MACHINE_ID, type Arena } from "../match/arena";
-import { sealMove, sealWager, type Relayer } from "../match/relayer";
+import { SPONSORED_MACHINE_ID, Status, TakenError, type Arena } from "../match/arena";
+import { payOut } from "../match/pending";
+import { sealEntry, type Relayer } from "../match/relayer";
 
-/** A match the house will not take. */
+/** A challenge the house will not answer. */
 export class HouseRefusal extends Error {
   constructor(message: string) {
     super(message);
@@ -11,33 +12,79 @@ export class HouseRefusal extends Error {
 }
 
 export type HouseDeps = {
-  player: string;
+  address: string;
   agentId: bigint;
   arenaAddress: string;
   arena: Arena;
   relayer: Relayer;
-  /** In the stake token's base units. */
+  /** The house's wager, in the stake token's base units. */
   wager: bigint;
   pickMove: () => Move;
+  /** Seconds. */
+  now?: () => number;
 };
 
+/** How far back the house looks for its own matches that still need paying out. */
+const SWEEP = 30;
+/** An answered match is left this long for the other side to pay it out before the house does. */
+export const SWEEP_AFTER_SECONDS = 45;
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /**
- * Takes the other side of a match: joins it and locks a move. The house picks its move from its own odds alone.
- * The player's move is encrypted, so it could not look even if it tried. Safe to call again after a failure.
+ * The house seals a move and stake for a machine. It picks its move from its own odds alone: the other side's
+ * move is encrypted, so it could not look even if it tried.
  */
-export async function playHouseTurn(deps: HouseDeps, matchId: bigint): Promise<void> {
-  const { arena, relayer, agentId, arenaAddress, player } = deps;
-  const info = await arena.info(matchId);
-  if (info.machineId !== WAGER_MACHINE_ID) throw new HouseRefusal("The house only plays the Wager machine");
+function sealHouseEntry(deps: HouseDeps, machineId: number) {
+  const wager = machineId === SPONSORED_MACHINE_ID ? undefined : deps.wager;
+  return sealEntry(deps.relayer, deps.arenaAddress, deps.address, deps.pickMove(), wager);
+}
 
-  if (info.status === Status.Open) {
-    if (info.agentA === agentId) throw new HouseRefusal("The house does not play itself");
-    await arena.join(matchId, agentId, await sealWager(relayer, arenaAddress, player, deps.wager));
-  } else if (info.status !== Status.Joined || info.agentB !== agentId) {
-    throw new HouseRefusal("That match is not waiting for the house");
-  } else if (info.committedB) {
-    return;
+/** Takes the other side of a challenge a player posted. */
+export async function answerChallenge(deps: HouseDeps, matchId: bigint): Promise<void> {
+  const info = await deps.arena.info(matchId);
+  if (info.status !== Status.Open) throw new HouseRefusal("That match is not waiting for anyone");
+  if (same(info.ownerA, deps.address)) throw new HouseRefusal("The house does not play itself");
+  const { stocked, busy } = await deps.arena.available(info.machineId);
+  if (!stocked || busy) throw new HouseRefusal("The machine cannot take a match right now");
+
+  try {
+    await deps.arena.answer(matchId, deps.agentId, await sealHouseEntry(deps, info.machineId));
+  } catch (error) {
+    if (error instanceof TakenError) throw new HouseRefusal("Someone else got there first");
+    throw error;
   }
+}
 
-  await arena.commit(matchId, agentId, await sealMove(relayer, arenaAddress, player, deps.pickMove()));
+/** Tops the house's waiting challenges on a machine up to `size`. Returns how many it posted. */
+export async function restockPool(deps: HouseDeps, machineId: number, size: number): Promise<number> {
+  if (!(await deps.arena.available(machineId)).stocked) return 0;
+  const waiting = await deps.arena.waiting(machineId);
+  const owners = await Promise.all(waiting.map(async (id) => (await deps.arena.info(id)).ownerA));
+  const missing = size - owners.filter((owner) => same(owner, deps.address)).length;
+  for (let i = 0; i < missing; i++) {
+    await deps.arena.open(machineId, deps.agentId, await sealHouseEntry(deps, machineId));
+  }
+  return Math.max(missing, 0);
+}
+
+/** Pays out any recent match of the house's that the other side answered and left. Returns how many. */
+export async function sweep(deps: HouseDeps): Promise<number> {
+  const now = deps.now ?? (() => Date.now() / 1000);
+  const timeout = await deps.arena.decryptTimeout();
+  const count = await deps.arena.count();
+  let paid = 0;
+  for (let id = count; id > 0n && id > count - BigInt(SWEEP); id--) {
+    try {
+      const info = await deps.arena.info(id);
+      if (info.status !== Status.Resolving) continue;
+      if (!same(info.ownerA, deps.address) && !same(info.ownerB, deps.address)) continue;
+      if (now() - (info.deadline - timeout) < SWEEP_AFTER_SECONDS) continue;
+      await payOut(deps.arena, deps.relayer, id);
+      paid++;
+    } catch (error) {
+      console.warn(`the house could not pay out match ${id}`, error);
+    }
+  }
+  return paid;
 }

@@ -4,8 +4,6 @@ import { formatEther, formatUnits, parseEther, parseUnits } from "ethers";
 import { task, types } from "hardhat/config";
 
 const COIN_DECIMALS = 6;
-const OPERATOR_UNTIL = 2n ** 47n;
-const LOG_WINDOW = 9_000;
 // A test player below this balance is topped up by the deployer.
 const MIN_PLAYER_BALANCE = parseEther("0.005");
 const PLAYER_TOP_UP = parseEther("0.01");
@@ -42,7 +40,6 @@ task("play-match", "Plays one full match between two test players and reports wh
     const coin = await at("Claw");
     const arenaAddress = await arena.getAddress();
     const coinAddress = await coin.getAddress();
-    const registryBlock = (await deployments.get("AgentRegistry")).receipt?.blockNumber ?? 0;
 
     const rows: Row[] = [];
     const step = async (label: string, send: () => Promise<ContractTransactionResponse>) => {
@@ -94,29 +91,11 @@ task("play-match", "Plays one full match between two test players and reports wh
       if ((await ethers.provider.getBalance(player.address)) < MIN_PLAYER_BALANCE) {
         await (await deployer.sendTransaction({ to: player.address, value: PLAYER_TOP_UP })).wait();
       }
-      const asPlayer = coin.connect(player);
-      if ((await coin.lastClaim(player.address)) === 0n) await (await asPlayer.getFunction("claim")()).wait();
-      if (!(await coin.isOperator(player.address, arenaAddress))) {
-        await (await asPlayer.getFunction("setOperator")(arenaAddress, OPERATOR_UNTIL)).wait();
+      if ((await coin.lastClaim(player.address)) === 0n) await (await coin.claimFor(player.address)).wait();
+      if ((await registry.agentOf(player.address)) === 0n) {
+        await (await registry.registerAgentFor(player.address)).wait();
       }
-      // Nodes limit how many blocks one event search may cover, so search backwards a window at a time.
-      let existing;
-      if ((await registry.getFunction("balanceOf")(player.address)) > 0n) {
-        const mine = registry.filters.AgentRegistered(null, player.address);
-        for (let to = await ethers.provider.getBlockNumber(); !existing && to >= registryBlock; to -= LOG_WINDOW) {
-          const from = Math.max(registryBlock, to - LOG_WINDOW + 1);
-          existing = (await registry.queryFilter(mine, from, to))[0];
-        }
-      }
-      if (existing && "args" in existing) {
-        agents[name] = existing.args[0] as bigint;
-      } else {
-        const receipt = (await (await registry.connect(player).getFunction("registerAgent")()).wait())!;
-        const log = receipt.logs
-          .map((l) => registry.interface.parseLog(l))
-          .find((parsed) => parsed?.name === "AgentRegistered");
-        agents[name] = log!.args[0] as bigint;
-      }
+      agents[name] = await registry.agentOf(player.address);
       console.log(`  player ${name} ${player.address}  agent ${agents[name]}`);
     }
 
@@ -139,52 +118,32 @@ task("play-match", "Plays one full match between two test players and reports wh
     const asA = arena.connect(playerA);
     const asB = arena.connect(playerB);
 
-    let createReceipt;
-    if (isVault) {
-      createReceipt = await step("createVaultMatch", () => asA.getFunction("createVaultMatch")(machineId, agents.A));
-    } else {
-      const input = await fhevm.createEncryptedInput(arenaAddress, playerA.address).add64(wager).encrypt();
-      createReceipt = await step("createMatch", () =>
-        asA.getFunction("createMatch")(machineId, agents.A, input.handles[0], input.inputProof),
-      );
-    }
-    const created = createReceipt.logs
+    /** A move, and on a Wager machine the stake with it, sealed under one proof. */
+    const seal = async (player: typeof playerA, move: typeof WINNING_MOVE) => {
+      const input = fhevm.createEncryptedInput(arenaAddress, player.address);
+      if (!isVault) input.add64(wager);
+      const sealed = await input.add8(move.slot).add8(move.grip).add8(move.precision).encrypt();
+      const [slot, grip, precision] = sealed.handles.slice(-3);
+      return { wager: sealed.handles[0], move: { slot, grip, precision }, proof: sealed.inputProof };
+    };
+
+    const a = await seal(playerA, WINNING_MOVE);
+    const openReceipt = await step(isVault ? "openVault" : "open", () =>
+      isVault
+        ? asA.getFunction("openVault")(machineId, agents.A, a.move, a.proof)
+        : asA.getFunction("open")(machineId, agents.A, a.wager, a.move, a.proof),
+    );
+    const opened = openReceipt.logs
       .map((l) => arena.interface.parseLog(l))
-      .find((parsed) => parsed?.name === "MatchCreated");
-    const matchId = created!.args[0] as bigint;
+      .find((parsed) => parsed?.name === "MatchOpened");
+    const matchId = opened!.args[0] as bigint;
 
-    if (isVault) {
-      await step("joinVaultMatch", () => asB.getFunction("joinVaultMatch")(matchId, agents.B));
-    } else {
-      const input = await fhevm.createEncryptedInput(arenaAddress, playerB.address).add64(wager).encrypt();
-      await step("joinMatch", () =>
-        asB.getFunction("joinMatch")(matchId, agents.B, input.handles[0], input.inputProof),
-      );
-    }
-
-    for (const [name, player, contract, move] of [
-      ["A", playerA, asA, WINNING_MOVE],
-      ["B", playerB, asB, LOSING_MOVE],
-    ] as const) {
-      const input = await fhevm
-        .createEncryptedInput(arenaAddress, player.address)
-        .add8(move.slot)
-        .add8(move.grip)
-        .add8(move.precision)
-        .encrypt();
-      await step(`commitMove ${name}`, () =>
-        contract.getFunction("commitMove")(
-          matchId,
-          agents[name],
-          input.handles[0],
-          input.handles[1],
-          input.handles[2],
-          input.inputProof,
-        ),
-      );
-    }
-
-    await step("settle", () => arena.getFunction("settle")(matchId));
+    const b = await seal(playerB, LOSING_MOVE);
+    await step(isVault ? "answerVault" : "answer", () =>
+      isVault
+        ? asB.getFunction("answerVault")(matchId, agents.B, b.move, b.proof)
+        : asB.getFunction("answer")(matchId, agents.B, b.wager, b.move, b.proof),
+    );
 
     const handles = await arena.matchHandles(matchId);
     const decryptStarted = Date.now();

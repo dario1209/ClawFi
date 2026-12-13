@@ -1,43 +1,63 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { memoryStore } from "../guest/storage";
 import { Status } from "./arena";
-import { fakeArena, fakeRelayer } from "./fake";
-import { pendingMatches, tidyMatches } from "./pending";
+import { addressOf, fakeArena, fakeRelayer } from "./fake";
+import { finish, pendingMatches, tidyMatches } from "./pending";
 
 const nothing = { handles: [], proof: "0x" };
 
-async function joinedMatch() {
+async function setup(answered: boolean) {
   const chain = fakeArena();
   const arena = chain.seat(1n);
-  const id = await arena.create(1n, nothing);
-  await chain.seat(2n).join(id, 2n, nothing);
+  const id = await arena.open(0, 1n, nothing);
+  if (answered) await chain.seat(2n).answer(id, 2n, nothing);
   const pending = pendingMatches(memoryStore());
   pending.add(id);
   return { chain, arena, id, pending };
 }
 
 describe("tidying up unfinished matches", () => {
-  it("leaves a joined match alone while the other side still has time", async () => {
-    const { chain, arena, id, pending } = await joinedMatch();
-    await tidyMatches(arena, fakeRelayer(), pending, () => 500);
-    expect(chain.matches.get(id)?.status).toBe(Status.Joined);
-    expect(pending.list()).toEqual([id]);
-  });
-
-  it("refunds a joined match once its time has run out", async () => {
-    const { chain, arena, id, pending } = await joinedMatch();
-    await tidyMatches(arena, fakeRelayer(), pending, () => 2000);
+  it("takes back a challenge nobody answered", async () => {
+    const { chain, arena, id, pending } = await setup(false);
+    await tidyMatches(arena, fakeRelayer(), pending, addressOf(1n));
     expect(chain.matches.get(id)?.status).toBe(Status.Cancelled);
     expect(pending.list()).toEqual([]);
   });
 
-  it("settles and pays out when both moves are already in", async () => {
-    const { chain, arena, id, pending } = await joinedMatch();
-    await arena.commit(id, 1n, nothing);
-    await arena.commit(id, 2n, nothing);
-    await tidyMatches(arena, fakeRelayer(), pending, () => 500);
+  it("forgets someone else's challenge it never managed to answer", async () => {
+    const { chain, id, pending } = await setup(false);
+    await tidyMatches(chain.seat(3n), fakeRelayer(), pending, addressOf(3n));
+    expect(chain.matches.get(id)?.status).toBe(Status.Open);
+    expect(pending.list()).toEqual([]);
+  });
+
+  it("pays out an answered match", async () => {
+    const { chain, arena, id, pending } = await setup(true);
+    await tidyMatches(arena, fakeRelayer(), pending, addressOf(1n));
     expect(chain.matches.get(id)?.status).toBe(Status.Settled);
     expect(pending.list()).toEqual([]);
+  });
+
+  it("keeps a match it cannot reveal yet, and refunds it once its time has run out", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { chain, arena, id, pending } = await setup(true);
+    const relayer = fakeRelayer();
+    relayer.publicDecrypt = async () => Promise.reject(new Error("down"));
+
+    await tidyMatches(arena, relayer, pending, addressOf(1n), () => 500);
+    expect(chain.matches.get(id)?.status).toBe(Status.Resolving);
+    expect(pending.list()).toEqual([id]);
+
+    await tidyMatches(arena, relayer, pending, addressOf(1n), () => 2000);
+    expect(chain.matches.get(id)?.status).toBe(Status.Cancelled);
+    expect(pending.list()).toEqual([]);
+  });
+
+  it("counts a payout the other side already made as done", async () => {
+    const { arena, id } = await setup(true);
+    const result = { outcome: 1, capturedSlot: 3, encoded: "0x", proof: "0x" };
+    await finish(arena, id, result);
+    await expect(finish(arena, id, result)).resolves.toBeUndefined();
   });
 
   it("remembers each match once", () => {

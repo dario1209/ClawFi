@@ -17,16 +17,55 @@ contract Claw is ZamaEthereumConfig, ERC7984 {
 
     mapping(address account => uint256 timestamp) public lastClaim;
 
-    error ClaimTooSoon(uint256 availableAt);
+    /// @notice The ClawArena, which may move a player's stake without a separate approval. It only ever does so
+    ///         for a call made by the player, their agent's operator, or their autoplay operator within its limits.
+    address public arena;
+    /// @notice The house player. It may claim without waiting, so the computer opponent never runs out of coins.
+    address public house;
+    address private immutable _deployer;
 
-    constructor() ERC7984("Claw", "CLAW", "") {}
+    error ClaimTooSoon(uint256 availableAt);
+    error ArenaAlreadySet();
+    error HouseAlreadySet();
+    error NotDeployer(address caller);
+
+    constructor() ERC7984("Claw", "CLAW", "") {
+        _deployer = msg.sender;
+    }
+
+    /// @notice Names the arena, once. Configuration only: nothing else about the token can be changed.
+    function setArena(address arena_) external {
+        if (msg.sender != _deployer) revert NotDeployer(msg.sender);
+        if (arena != address(0)) revert ArenaAlreadySet();
+        arena = arena_;
+    }
+
+    /// @notice Names the house player, once. Configuration only.
+    function setHouse(address house_) external {
+        if (msg.sender != _deployer) revert NotDeployer(msg.sender);
+        if (house != address(0)) revert HouseAlreadySet();
+        house = house_;
+    }
+
+    /// @inheritdoc ERC7984
+    function isOperator(address holder, address spender) public view override returns (bool) {
+        return (spender != address(0) && spender == arena) || super.isOperator(holder, spender);
+    }
 
     /// @notice Mints the starter amount to the caller.
     function claim() external {
-        uint256 availableAt = lastClaim[msg.sender] + CLAIM_COOLDOWN;
-        if (lastClaim[msg.sender] != 0 && block.timestamp < availableAt) revert ClaimTooSoon(availableAt);
-        lastClaim[msg.sender] = block.timestamp;
-        _mint(msg.sender, FHE.asEuint64(CLAIM_AMOUNT));
+        claimFor(msg.sender);
+    }
+
+    /// @notice Mints the starter amount to `account`, so a new player can be set up without sending anything.
+    ///         Anyone may call: the coins only ever go to `account`.
+    function claimFor(address account) public {
+        uint256 availableAt = lastClaim[account] + CLAIM_COOLDOWN;
+        if (account != house && lastClaim[account] != 0 && block.timestamp < availableAt) {
+            revert ClaimTooSoon(availableAt);
+        }
+        lastClaim[account] = block.timestamp;
+        _mint(account, FHE.asEuint64(CLAIM_AMOUNT));
     }
 
     function decimals() public pure override returns (uint8) {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Machine, type MachineTheme, type Scene } from "@/components/machine/Machine";
 import { BEARS, BUDGET, TIER_NAMES, type Move, type Slot } from "@/lib/game/rules";
 import type { GameSource, MatchProgress, MatchResult } from "@/lib/game/source";
-import { DEFAULT_WAGER, WAGERS } from "@/lib/match/live";
+import { DEFAULT_WAGER, MachineClosedError, WAGERS } from "@/lib/match/live";
 import { MoveControls } from "./MoveControls";
 import styles from "./game.module.css";
 
@@ -17,27 +17,41 @@ type Phase =
 /** The steps of a match as the player sees them, in order. */
 const STEPS: { progress: MatchProgress; label: string }[] = [
   { progress: "placing-wager", label: "Sealing your choice" },
-  { progress: "waiting-for-opponent", label: "Your opponent chooses" },
-  { progress: "locking-in", label: "Locking your claw" },
+  { progress: "locking-in", label: "Dropping your claw" },
+  { progress: "waiting-for-opponent", label: "Finding a rival" },
   { progress: "working-out-result", label: "Who gets the bear?" },
 ];
 
-function describe(result: MatchResult, live: boolean): { title: string; detail: string } {
+/** What a turn at the Sponsored machine costs, as the arena is deployed. */
+const ENTRY_FEE = 10;
+
+function describe(result: MatchResult, live: boolean, theme: MachineTheme): { title: string; detail: string } {
   const bear = result.capturedSlot === null ? null : BEARS[result.capturedSlot - 1];
   const name = bear === null ? "" : `bear ${bear.slot}, a ${TIER_NAMES[bear.tier]} bear`;
   if (result.winner === "you") {
-    return { title: "You caught it!", detail: live ? `You won ${name}, and the pot.` : `You won ${name}.` };
+    const extra = !live ? "" : theme === "wager" ? ", and the pot" : " and the prize behind it";
+    return { title: "You caught it!", detail: `You won ${name}${extra}.` };
   }
   if (result.winner === "opponent") return { title: "Not this time", detail: `Your opponent won ${name}.` };
-  const after = live ? "your wager comes back to you" : "every bear stays where it is";
+  const after = live && theme === "wager" ? "your wager comes back to you" : "every bear stays where it is";
   return { title: "A draw", detail: `Nobody came away with a better bear, so ${after}.` };
 }
 
-export function GameScreen({ source, theme = "wager" }: { source: GameSource; theme?: MachineTheme }) {
+export function GameScreen({
+  source,
+  theme = "wager",
+  onPractice,
+}: {
+  source: GameSource;
+  theme?: MachineTheme;
+  /** Offered when a live match cannot be played, so there is always someone to play against. */
+  onPractice?: () => void;
+}) {
   const [slot, setSlot] = useState<Slot | null>(null);
   const [grip, setGrip] = useState(70);
   const [wager, setWager] = useState<number>(DEFAULT_WAGER);
   const [phase, setPhase] = useState<Phase>({ name: "aim" });
+  const [closed, setClosed] = useState<string | null>(null);
   const running = useRef<AbortController | null>(null);
   const live = source.kind === "live";
 
@@ -64,7 +78,9 @@ export function GameScreen({ source, theme = "wager" }: { source: GameSource; th
       })
       .catch((error) => {
         console.error("match failed", error);
-        if (!controller.signal.aborted) setPhase({ name: "failed" });
+        if (controller.signal.aborted) return;
+        setClosed(error instanceof MachineClosedError ? error.message : null);
+        setPhase({ name: "failed" });
       });
   }, [slot, grip, wager, live, source]);
 
@@ -85,7 +101,7 @@ export function GameScreen({ source, theme = "wager" }: { source: GameSource; th
         ? { kind: "locked", slot: phase.move.slot }
         : { kind: "aim", slot };
 
-  const summary = phase.name === "reveal" && phase.announced ? describe(phase.result, live) : null;
+  const summary = phase.name === "reveal" && phase.announced ? describe(phase.result, live, theme) : null;
   const steps = live ? STEPS : STEPS.filter((s) => s.progress === "waiting-for-opponent" || s.progress === "working-out-result");
   const at = phase.name === "locked" ? steps.findIndex((s) => s.progress === phase.progress) : -1;
 
@@ -109,6 +125,7 @@ export function GameScreen({ source, theme = "wager" }: { source: GameSource; th
               ? "Two claws, one winner. Your aim, strength and wager stay secret."
               : "A fixed entry, and a prize waiting behind every bear."}
           </p>
+          {live && theme === "sponsored" && <p className={styles.banner}>Each turn costs {ENTRY_FEE} CLAW.</p>}
           {source.kind === "practice" && <p className={styles.banner}>Practice match: nothing is at stake.</p>}
         </header>
 
@@ -119,7 +136,7 @@ export function GameScreen({ source, theme = "wager" }: { source: GameSource; th
             onSlot={setSlot}
             onGrip={setGrip}
             onDrop={drop}
-            stake={live ? { options: WAGERS, value: wager, onChange: setWager } : undefined}
+            stake={live && theme === "wager" ? { options: WAGERS, value: wager, onChange: setWager } : undefined}
           />
         )}
 
@@ -155,13 +172,19 @@ export function GameScreen({ source, theme = "wager" }: { source: GameSource; th
           <div className={styles.card}>
             <h2 className={styles.resultTitle}>Something went wrong</h2>
             <p>
-              {live
-                ? "Your wager is safe. An unfinished match is completed or refunded when you next play."
-                : "Nothing was lost. Give it another go."}
+              {closed ??
+                (live
+                  ? "Your CLAW is safe. An unfinished match is completed or refunded when you next play."
+                  : "Nothing was lost. Give it another go.")}
             </p>
             <button type="button" className={styles.dropButton} onClick={() => setPhase({ name: "aim" })}>
               Try again
             </button>
+            {onPractice && (
+              <button type="button" className={styles.practiceLink} onClick={onPractice}>
+                Play a practice match instead
+              </button>
+            )}
           </div>
         )}
 

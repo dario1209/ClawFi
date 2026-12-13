@@ -5,26 +5,18 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { GuestGate } from "@/components/GuestGate";
 import { PERSONALITIES, PERSONALITY_COPY } from "@/lib/agent/policy";
 import { loadProfile, saveProfile, type Profile } from "@/lib/agent/profile";
-import {
-  getAutoplayState,
-  getServerAutoplayState,
-  startAutoplay,
-  stopAutoplay,
-  subscribeAutoplay,
-} from "@/lib/agent/session";
+import { readAutoplay, startAutoplay, stopAutoplay, type AutoplayStatus } from "@/lib/agent/settings";
 import { ART } from "@/lib/art";
-import { readChainConfig } from "@/lib/chain/config";
-import { readBalance, readMatches } from "@/lib/dashboard/chain";
-import { journalMatches, mergeMatches } from "@/lib/dashboard/journal";
-import { summarize, type Record as Standing } from "@/lib/dashboard/record";
-import { BEARS, TIER_NAMES } from "@/lib/game/rules";
-import { createProvider } from "@/lib/guest/chain";
+import { arenaReader, prizeTokenOf, readBalance, readStanding } from "@/lib/dashboard/chain";
+import type { Standing } from "@/lib/dashboard/record";
+import { TIER_NAMES, type Tier } from "@/lib/game/rules";
 import { restoreFromCode, toSaveCode } from "@/lib/guest/saveCode";
 import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/session";
 import { browserStore } from "@/lib/guest/storage";
 import { loadOrCreateGuest } from "@/lib/guest/wallet";
 import { browserRelayer } from "@/lib/match/browser";
 import { COIN_UNIT, WAGERS } from "@/lib/match/live";
+import { browserAccount, browserLiveSource } from "@/lib/match/session";
 import styles from "./dashboard.module.css";
 
 const PORTRAIT = { aggressive: 2, tactical: 1, cautious: 0, chaotic: 1 } as const;
@@ -35,67 +27,85 @@ export function Dashboard() {
   return <Ready agentId={guest.agentId} />;
 }
 
+const TIERS: Tier[] = [0, 1, 2];
+const RESULT = { won: "Won", lost: "Lost", draw: "Draw" } as const;
+
+const coins = (value: bigint | null | undefined) =>
+  value === undefined ? "…" : value === null ? "—" : (value / COIN_UNIT).toLocaleString("en-US");
+
 function Ready({ agentId }: { agentId: bigint }) {
-  const auto = useSyncExternalStore(subscribeAutoplay, getAutoplayState, getServerAutoplayState);
   // Undefined while loading, null when it could not be read.
   const [balance, setBalance] = useState<bigint | null>();
-  const [standing, setStanding] = useState<Standing>();
+  const [prizes, setPrizes] = useState<bigint | null>();
+  const [standing, setStanding] = useState<Standing | null>();
 
   const refresh = useCallback(async () => {
-    const config = readChainConfig();
-    const provider = createProvider(config);
-    const { wallet } = loadOrCreateGuest(browserStore());
+    const { config, provider, wallet } = browserAccount();
+    const arena = arenaReader(config.arena, provider);
+    const unreadable = (what: string) => (error: unknown) => {
+      console.warn(`${what} unavailable`, error);
+      return null;
+    };
+    const relayer = browserRelayer(config.rpcUrl);
     await Promise.all([
-      readMatches(provider, config, agentId)
-        .catch((error) => {
-          console.warn("older matches unavailable", error);
-          return [];
-        })
-        .then((matches) => setStanding(summarize(mergeMatches(matches, journalMatches(browserStore(), agentId)), agentId))),
-      browserRelayer(config.rpcUrl)
-        .then((relayer) => readBalance(relayer, wallet, provider, config.coin))
-        .then(setBalance)
-        .catch((error) => {
-          console.warn("balance unavailable", error);
-          setBalance(null);
-        }),
+      readStanding(arena, agentId).catch(unreadable("record")).then(setStanding),
+      relayer
+        .then((r) => readBalance(r, wallet, provider, config.coin))
+        .catch(unreadable("balance"))
+        .then(setBalance),
+      Promise.all([relayer, prizeTokenOf(arena)])
+        .then(([r, token]) => readBalance(r, wallet, provider, token))
+        .catch(unreadable("prizes"))
+        .then(setPrizes),
     ]);
   }, [agentId]);
 
-  // On arrival, and again after each match the agent finishes.
   useEffect(() => {
-    void refresh();
-  }, [refresh, auto.matches]);
+    // Anything left unfinished by an earlier visit is paid out or refunded before the numbers are read.
+    void browserLiveSource(agentId, 0)
+      .tidy?.()
+      .catch((error) => console.warn("could not finish older matches", error))
+      .finally(() => void refresh());
+  }, [agentId, refresh]);
 
   return (
     <div className={styles.board}>
       <section className={`${styles.card} ${styles.coins}`}>
         <h2>Your CLAW</h2>
-        <p className={styles.big}>
-          {balance === undefined ? "…" : balance === null ? "—" : (balance / COIN_UNIT).toLocaleString("en-US")}
-        </p>
+        <p className={styles.big}>{coins(balance)}</p>
         <p className={styles.note}>
           {balance === null ? "Could not be read just now." : "Private: only you can see this number."}
         </p>
+        {prizes ? <p className={styles.note}>Plus {coins(prizes)} prize shares from the Sponsored machine.</p> : null}
       </section>
 
       <section className={`${styles.card} ${styles.record}`}>
         <h2>Match record</h2>
         <dl>
-            {(
-              [
-                ["Played", standing?.played],
-                ["Won", standing?.wins],
-                ["Lost", standing?.losses],
-                ["Draws", standing?.draws],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value ?? "…"}</dd>
-              </div>
-            ))}
+          {(
+            [
+              ["Played", standing?.played],
+              ["Won", standing?.wins],
+              ["Lost", standing?.losses],
+              ["Draws", standing?.draws],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value ?? (standing === null ? "—" : "…")}</dd>
+            </div>
+          ))}
         </dl>
+        {standing && standing.recent.length > 0 && (
+          <ul className={styles.recent}>
+            {standing.recent.map((match) => (
+              <li key={match.matchId.toString()} data-result={match.result}>
+                <strong>{RESULT[match.result]}</strong>
+                <span>{match.tier === null ? "no bear" : `${TIER_NAMES[match.tier]} bear`}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <button type="button" className={styles.quiet} onClick={() => void refresh()}>
           Refresh
         </button>
@@ -106,18 +116,16 @@ function Ready({ agentId }: { agentId: bigint }) {
       <section className={`${styles.card} ${styles.shelf}`}>
         <h2>Your bears</h2>
         <ul>
-          {BEARS.map((bear) => {
-            const count = standing?.bears[bear.slot] ?? 0;
+          {TIERS.map((tier) => {
+            const count = standing?.bears[tier] ?? 0;
             return (
-              <li key={bear.slot} data-won={count > 0}>
+              <li key={tier} data-won={count > 0}>
                 <span className={styles.alcove}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- a small local cut-out */}
-                  <img src={ART.bears[bear.tier]} alt="" />
+                  <img src={ART.bears[tier]} alt="" />
                 </span>
-                <strong>{TIER_NAMES[bear.tier]}</strong>
-                <span>
-                  Bear {bear.slot} · {count > 0 ? `won ${count}×` : "not yet"}
-                </span>
+                <strong>{TIER_NAMES[tier]}</strong>
+                <span>{count > 0 ? `won ${count}×` : "not yet"}</span>
               </li>
             );
           })}
@@ -176,21 +184,51 @@ function AgentCard({ agentId }: { agentId: bigint }) {
 }
 
 function Autoplay({ agentId }: { agentId: bigint }) {
-  const auto = useSyncExternalStore(subscribeAutoplay, getAutoplayState, getServerAutoplayState);
+  // Undefined while loading, null when it could not be read.
+  const [status, setStatus] = useState<AutoplayStatus | null>();
   const [wager, setWager] = useState<number>(WAGERS[0]);
   const [limit, setLimit] = useState(50);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
+  const read = useCallback(
+    () =>
+      readAutoplay(agentId)
+        .then(setStatus)
+        .catch((error) => {
+          console.warn("autoplay unavailable", error);
+          setStatus(null);
+        }),
+    [agentId],
+  );
+  useEffect(() => void read(), [read]);
+
+  const change = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await work();
+      await read();
+    } catch (error) {
+      console.error("autoplay change failed", error);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const on = status?.on === true;
   return (
     <section className={`${styles.card} ${styles.autoplay}`}>
       <h2>Autoplay</h2>
       <p className={styles.note}>
-        Your agent plays the Wager machine by itself, in its own style, and stops at your limit. For now it plays while
-        ClawFi is open in this tab.
+        Your agent keeps playing the Wager machine while you are away, in its own style, at most one match every few
+        minutes. It can never wager more than the total you set, and you can switch it off at any time.
       </p>
       <div className={styles.controls}>
         <label>
           Each match
-          <select value={wager} disabled={auto.running} onChange={(e) => setWager(Number(e.target.value))}>
+          <select value={wager} disabled={on || busy} onChange={(e) => setWager(Number(e.target.value))}>
             {WAGERS.map((option) => (
               <option key={option} value={option}>
                 {option} CLAW
@@ -199,32 +237,42 @@ function Autoplay({ agentId }: { agentId: bigint }) {
           </select>
         </label>
         <label>
-          Spend at most
+          Wager at most
           <input
             type="number"
             min={wager}
             step={5}
             value={limit}
-            disabled={auto.running}
+            disabled={on || busy}
             onChange={(e) => setLimit(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
           />
         </label>
         <button
           type="button"
           role="switch"
-          aria-checked={auto.running}
+          aria-checked={on}
           className={styles.switch}
-          disabled={!auto.running && limit < wager}
-          onClick={() => (auto.running ? stopAutoplay() : startAutoplay(agentId, { wager, limit }))}
+          disabled={status === undefined || busy || (!on && limit < wager)}
+          onClick={() =>
+            void change(() =>
+              on
+                ? stopAutoplay(agentId)
+                : startAutoplay(agentId, { wager, limit, personality: loadProfile(browserStore()).personality }),
+            )
+          }
         >
-          {auto.running ? "On: switch off" : "Off: switch on"}
+          {busy ? "One moment…" : on ? "On: switch off" : "Off: switch on"}
         </button>
       </div>
-      {(auto.running || auto.note) && (
-        <p className={styles.note} role="status">
-          {auto.matches} played, {auto.wins} won, {auto.used} CLAW put on the table. {auto.note}
-        </p>
-      )}
+      <p className={styles.note} role="status">
+        {failed
+          ? "That did not go through. Please try again."
+          : status?.on
+            ? `${status.left.toLocaleString("en-US")} CLAW left to wager. Stays on until ${status.until.toLocaleDateString("en-US", { month: "long", day: "numeric" })}.`
+            : status === null
+              ? "Could not be read just now."
+              : ""}
+      </p>
     </section>
   );
 }

@@ -11,14 +11,9 @@ const valid = {
 
 describe("parseChainConfig", () => {
   it("accepts a complete configuration and normalizes addresses", () => {
-    const config = parseChainConfig({ ...valid, startBlock: "123" });
+    const config = parseChainConfig(valid);
     expect(config.chainId).toBe(11155111);
     expect(config.registry).toBe("0x5FbDB2315678afecb367f032d93F642f64180aa3");
-    expect(config.startBlock).toBe(123);
-  });
-
-  it("defaults the start block to 0", () => {
-    expect(parseChainConfig(valid).startBlock).toBe(0);
   });
 
   it("names every missing or invalid variable at once", () => {
@@ -37,7 +32,4 @@ describe("parseChainConfig", () => {
     }
   });
 
-  it("rejects a negative start block", () => {
-    expect(() => parseChainConfig({ ...valid, startBlock: "-1" })).toThrow(ConfigError);
-  });
 });

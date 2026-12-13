@@ -3,7 +3,6 @@ import { DeployFunction } from "hardhat-deploy/types";
 import { HardhatRuntimeEnvironment } from "hardhat/types";
 
 // Placeholders until timeouts are measured on the test network. See the build spec, "Implementation notes".
-const COMMIT_TIMEOUT = 15 * 60;
 const DECRYPT_TIMEOUT = 30 * 60;
 
 // Machine 0 (Wager): slots 1-3 Common, slot 4 Rare, slot 5 Legendary.
@@ -12,8 +11,18 @@ const TIER = [0, 0, 0, 1, 2];
 const PRIZE_TYPE_POT = 0;
 
 // Machine 1 (Sponsored): the same bears, with an entry fee of 10 CLAW (6 decimals) per player per match.
-// Starting value. The depositor is the deployer: ClawFi stocks this machine itself on the test network.
+// Starting value. ClawFi stocks this machine itself on the test network, from its own depositor account
+// (SPONSOR_ADDRESS), so the web server that restocks it never holds the owner key. Without one, the deployer does.
 const SPONSORED_ENTRY_FEE = 10_000_000;
+
+// The Zama Protocol's mock confidential tokens on the test network, from its wrappers registry, and how many of each
+// the faucet gives. Their underlying tokens can be minted by anyone.
+const FAUCET_TOKENS: [name: string, wrapper: string, amount: number][] = [
+  ["ZAMA", "0xf2D628d2598aF4eAF94CB76a437Ff86CA78FfbFB", 1000],
+  ["USDC", "0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639", 1000],
+  ["USDT", "0x4E7B06D78965594eB5EF5414c357ca21E1554491", 1000],
+  ["WETH", "0x46208622DA27d91db4f0393733C8BA082ed83158", 10],
+];
 
 const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deployer } = await hre.getNamedAccounts();
@@ -24,7 +33,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const arena = await deploy("ClawArena", {
     from: deployer,
     log: true,
-    args: [registry.address, coin.address, COMMIT_TIMEOUT, DECRYPT_TIMEOUT],
+    args: [registry.address, coin.address, DECRYPT_TIMEOUT],
   });
 
   // The prize token: test vault shares (a mock ERC-4626) wrapped as a confidential ERC-7984 token.
@@ -42,6 +51,22 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   // Configure from what is on chain, not from whether the arena was just deployed. If an earlier run stopped
   // part-way (a dropped connection, an empty wallet), running this again finishes the job without repeating a step.
   const { read } = hre.deployments;
+  if ((await read("Claw", "arena")) === ZeroAddress) {
+    await execute("Claw", { from: deployer, log: true }, "setArena", arena.address);
+  }
+  const house = process.env.HOUSE_ADDRESS;
+  if (house && (await read("Claw", "house")) === ZeroAddress) {
+    await execute("Claw", { from: deployer, log: true }, "setHouse", house);
+  }
+  // The faucet's tokens only exist on the test network.
+  if (hre.network.name === "sepolia") {
+    const faucet = await deploy("TokenFaucet", {
+      from: deployer,
+      log: true,
+      args: [coin.address, FAUCET_TOKENS.map((t) => t[1]), FAUCET_TOKENS.map((t) => t[2])],
+    });
+    console.log(`TokenFaucet:   ${faucet.address}`);
+  }
   if ((await read("ClawArena", "prizeVault")) === ZeroAddress) {
     await execute("ClawArena", { from: deployer, log: true }, "setPrizeVault", vault.address);
   }
@@ -58,7 +83,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
       PENALTY,
       TIER,
       SPONSORED_ENTRY_FEE,
-      deployer,
+      process.env.SPONSOR_ADDRESS || deployer,
     );
   }
 

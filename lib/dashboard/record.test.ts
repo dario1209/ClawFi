@@ -1,14 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { summarize } from "./record";
-
-const match = (id: number, winner: number | null, slot = 0) => ({
-  matchId: BigInt(id),
-  settled: winner === null ? null : { winnerAgentId: BigInt(winner), capturedSlot: slot },
-});
+import { toRecent, toStanding } from "./record";
 
 describe("a player's record", () => {
-  it("counts results and keeps the bears that were won", () => {
-    const record = summarize([match(1, 7, 5), match(2, 9, 4), match(3, 0), match(4, null), match(5, 7, 5)], 7n);
-    expect(record).toEqual({ played: 4, wins: 2, losses: 1, draws: 1, bears: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 2 } });
+  it("counts what was not won or drawn as lost", () => {
+    expect(toStanding({ played: 7n, won: 3n, drawn: 1n, bears: [2n, 0n, 1n] })).toEqual({
+      played: 7,
+      wins: 3,
+      losses: 3,
+      draws: 1,
+      bears: [2, 0, 1],
+    });
+  });
+
+  it("reads each match from the player's own side", () => {
+    const info = { winnerSide: 2n, caughtSlot: 5n, agentA: 4n };
+    expect(toRecent(9n, info, 4n)).toEqual({ matchId: 9n, result: "lost", tier: 2 });
+    expect(toRecent(9n, info, 8n)).toEqual({ matchId: 9n, result: "won", tier: 2 });
+    expect(toRecent(9n, { winnerSide: 0n, caughtSlot: 0n, agentA: 4n }, 4n)).toEqual({
+      matchId: 9n,
+      result: "draw",
+      tier: null,
+    });
   });
 });

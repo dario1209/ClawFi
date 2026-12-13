@@ -1,6 +1,6 @@
 import { getBytes, hexlify, sha256, Wallet } from "ethers";
 import type { KeyValueStore } from "./storage";
-import { GUEST_AGENT_KEY, GUEST_KEY } from "./wallet";
+import { GUEST_KEY } from "./wallet";
 
 /**
  * The save code: a player's account written so a person can copy it to another device. It is the account itself,
@@ -61,6 +61,5 @@ export function restoreFromCode(store: KeyValueStore, code: string): boolean {
   const current = store.get(GUEST_KEY);
   if (current !== null && current !== key) store.set(PREVIOUS_KEY, current);
   store.set(GUEST_KEY, key);
-  store.remove(GUEST_AGENT_KEY);
   return true;
 }
