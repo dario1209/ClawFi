@@ -6,12 +6,10 @@ export type ChainConfig = {
   registry: string;
   coin: string;
   arena: string;
-  /** First block worth scanning for a player's agent. Keeps the lookup cheap. */
-  startBlock: number;
 };
 
 export type RawChainConfig = Partial<
-  Record<"chainId" | "rpcUrl" | "registry" | "coin" | "arena" | "startBlock", string | undefined>
+  Record<"chainId" | "rpcUrl" | "registry" | "coin" | "arena", string | undefined>
 >;
 
 export class ConfigError extends Error {
@@ -40,11 +38,8 @@ export function parseChainConfig(raw: RawChainConfig): ChainConfig {
   const coin = address(raw.coin, "NEXT_PUBLIC_COIN_ADDRESS");
   const arena = address(raw.arena, "NEXT_PUBLIC_ARENA_ADDRESS");
 
-  const startBlock = raw.startBlock === undefined || raw.startBlock === "" ? 0 : Number(raw.startBlock);
-  if (!Number.isInteger(startBlock) || startBlock < 0) problems.push("NEXT_PUBLIC_START_BLOCK");
-
   if (problems.length > 0) throw new ConfigError(problems);
-  return { chainId, rpcUrl, registry, coin, arena, startBlock };
+  return { chainId, rpcUrl, registry, coin, arena };
 }
 
 /**
@@ -58,6 +53,5 @@ export function readChainConfig(): ChainConfig {
     registry: process.env.NEXT_PUBLIC_REGISTRY_ADDRESS,
     coin: process.env.NEXT_PUBLIC_COIN_ADDRESS,
     arena: process.env.NEXT_PUBLIC_ARENA_ADDRESS,
-    startBlock: process.env.NEXT_PUBLIC_START_BLOCK,
   });
 }

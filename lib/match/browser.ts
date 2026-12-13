@@ -1,4 +1,4 @@
-import type { PrivateReader } from "../dashboard/chain";
+import type { PrivateReader } from "../chain/private";
 import type { Relayer } from "./relayer";
 
 /**

@@ -1,0 +1,15 @@
+# Asks the live site to keep the game ready: pay out abandoned matches, put out house challenges, restock prizes
+# and play due autoplay turns. It needs no secrets: anyone may call that address, and it only does what is due.
+name: keeper
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  keep-up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail --silent --show-error --max-time 30 -X POST https://clawfi.vercel.app/api/keeper

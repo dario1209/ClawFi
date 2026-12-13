@@ -1,15 +1,18 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { JsonRpcProvider, Wallet, parseEther } from "ethers";
+import { Contract, JsonRpcProvider, Wallet, parseEther } from "ethers";
 import { describe, expect, it } from "vitest";
+import { COIN_ABI, REGISTRY_ABI } from "../chain/abi";
 import type { ChainConfig } from "../chain/config";
+import { QueuedSigner } from "../chain/signer";
 import { createProvider, ethersGuestChain } from "./chain";
-import { onboardGuest } from "./onboard";
+import { MIN_BALANCE, onboardGuest } from "./onboard";
 import { memoryStore } from "./storage";
 import { loadOrCreateGuest } from "./wallet";
+import { createWelcome } from "./welcome";
 
 /**
- * Runs the real onboarding code against a local chain with the real contracts.
+ * Runs the real setup code against a local chain with the real contracts.
  *
  *   cd contracts && npx hardhat node          (one terminal)
  *   cd contracts && npx hardhat deploy --network localhost --tags ClawFi
@@ -27,42 +30,41 @@ function deployed(name: string): string {
   return JSON.parse(readFileSync(file, "utf8")).address;
 }
 
-describe.skipIf(!enabled)("guest onboarding against a local chain", () => {
-  it("sets up a new account, then does nothing the second time", async () => {
+describe.skipIf(!enabled)("guest setup against a local chain", () => {
+  it("sets up a new account without it sending anything", async () => {
     const config: ChainConfig = {
       chainId: 31337,
       rpcUrl: RPC,
       registry: deployed("AgentRegistry"),
       coin: deployed("Claw"),
       arena: deployed("ClawArena"),
-      startBlock: 0,
     };
     const provider = createProvider(config);
-    const funder = new Wallet(HARDHAT_ACCOUNT_0, new JsonRpcProvider(RPC, 31337, { staticNetwork: true, cacheTimeout: -1 }));
+    const signer = new QueuedSigner(
+      new Wallet(HARDHAT_ACCOUNT_0, new JsonRpcProvider(RPC, 31337, { staticNetwork: true, cacheTimeout: -1 })),
+    );
+    const coin = new Contract(config.coin, COIN_ABI, signer);
+    const registry = new Contract(config.registry, REGISTRY_ABI, signer);
+    const welcome = createWelcome(
+      {
+        getBalance: (address) => provider.getBalance(address),
+        lastClaim: async (address) => (await coin.lastClaim(address)) as bigint,
+        agentOf: async (address) => (await registry.agentOf(address)) as bigint,
+        sendFunds: async (address, value) => void (await signer.sendTransaction({ to: address, value })),
+        claimFor: async (address) => void (await coin.claimFor(address)),
+        registerFor: async (address) => void (await registry.registerAgentFor(address)),
+      },
+      { amount: parseEther("1"), minBalance: MIN_BALANCE, perAddressPerDay: 9, perIpPerDay: 9, globalPerDay: 9 },
+    );
 
-    const store = memoryStore();
-    const { wallet } = loadOrCreateGuest(store);
-    const chain = ethersGuestChain(wallet, provider, config);
-    const fund = async (address: string) => {
-      await (await funder.sendTransaction({ to: address, value: parseEther("1") })).wait();
-    };
+    const { wallet } = loadOrCreateGuest(memoryStore());
+    const chain = ethersGuestChain(wallet.address, provider, config);
+    const setUp = async (address: string) => void (await welcome(address, "local"));
 
-    const first = await onboardGuest({ chain, fund, store, pollMs: 50 });
-    expect(first.address).toBe(wallet.address);
+    const first = await onboardGuest({ chain, setUp, pollMs: 50 });
     expect(first.agentId).toBeGreaterThan(0n);
     expect(await chain.lastClaim()).toBeGreaterThan(0n);
-    expect(await chain.arenaIsOperator()).toBe(true);
-    expect(await chain.agentOwnedBy(first.agentId)).toBe(true);
-
-    const nonce = await provider.getTransactionCount(wallet.address);
-    const second = await onboardGuest({ chain, fund, store, pollMs: 50 });
-    expect(second).toEqual(first);
-    expect(await provider.getTransactionCount(wallet.address)).toBe(nonce);
-
-    // A fresh browser with the same key (agent id forgotten) finds its agent from the registry events.
-    const forgetful = memoryStore({ "clawfi.guest.v1": wallet.privateKey });
-    const third = await onboardGuest({ chain, fund, store: forgetful, pollMs: 50 });
-    expect(third.agentId).toBe(first.agentId);
-    expect(await provider.getTransactionCount(wallet.address)).toBe(nonce);
+    expect(await coin.isOperator(wallet.address, config.arena)).toBe(true);
+    expect(await provider.getTransactionCount(wallet.address)).toBe(0);
   });
 });

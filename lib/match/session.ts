@@ -1,80 +1,113 @@
-import { NonceManager } from "ethers";
 import { readChainConfig } from "../chain/config";
+import { QueuedSigner } from "../chain/signer";
 import type { GameSource } from "../game/source";
 import { createProvider } from "../guest/chain";
-import { requestGuestFunds } from "../guest/client";
+import { requestGuestSetup } from "../guest/client";
 import { MIN_BALANCE } from "../guest/onboard";
 import { browserStore } from "../guest/storage";
-import { writeResult } from "../dashboard/journal";
 import { loadOrCreateGuest } from "../guest/wallet";
 import { ethersArena } from "./arena";
 import { browserRelayer } from "./browser";
 import { createLiveSource } from "./live";
 import { pendingMatches } from "./pending";
 
-async function askHouse(matchId: bigint): Promise<void> {
-  const response = await fetch("/api/house/play", {
+async function post(path: string, body?: unknown): Promise<Response> {
+  const response = await fetch(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ matchId: matchId.toString() }),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`the house answered with status ${response.status}`);
+  if (!response.ok) throw new Error(`${path} answered with status ${response.status}`);
+  return response;
 }
 
-let shared: { agentId: bigint; source: GameSource } | null = null;
-
-/**
- * The live match source for this browser's guest account, once that account is set up. The whole page shares one,
- * and it plays one match at a time, so the player and their agent on autoplay never send steps over each other.
- */
-export function browserLiveSource(agentId: bigint): GameSource {
-  if (shared?.agentId !== agentId) shared = { agentId, source: oneAtATime(openSource(agentId)) };
-  return shared.source;
+/** The house's address is public. It is asked for once. */
+let houseAddress: Promise<string> | null = null;
+function readHouseAddress(): Promise<string> {
+  return (houseAddress ??= fetch("/api/house")
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`no house (${response.status})`);
+      return ((await response.json()) as { address: string }).address;
+    })
+    .catch((error) => {
+      houseAddress = null;
+      throw error;
+    }));
 }
 
-function oneAtATime(source: GameSource): GameSource {
-  let last: Promise<unknown> = Promise.resolve();
-  return {
-    kind: source.kind,
-    prepare: source.prepare,
-    play: (move, onProgress, signal, wager) => {
-      const turn = last.then(() => {
-        signal.throwIfAborted();
-        return source.play(move, onProgress, signal, wager);
-      });
-      last = turn.catch(() => undefined);
-      return turn;
-    },
-  };
-}
-
-function openSource(agentId: bigint): GameSource {
+/** One signer for the page, so steps sent from either machine never collide. */
+function openAccount() {
   const config = readChainConfig();
   const provider = createProvider(config);
   const { wallet } = loadOrCreateGuest(browserStore());
-  const signer = new NonceManager(wallet.connect(provider));
+  return { config, provider, wallet, signer: new QueuedSigner(wallet.connect(provider)) };
+}
+let account: ReturnType<typeof openAccount> | null = null;
+export const browserAccount = () => (account ??= openAccount());
 
+/** Everything this account sends goes through here, one match or setting at a time. */
+let last: Promise<unknown> = Promise.resolve();
+export function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = last.then(work);
+  last = turn.catch(() => undefined);
+  return turn;
+}
+
+const sources = new Map<string, GameSource>();
+
+/** The live match source for this browser's guest account, once that account is set up. */
+export function browserLiveSource(agentId: bigint, machineId: number): GameSource {
+  const key = `${agentId}:${machineId}`;
+  let source = sources.get(key);
+  if (!source) sources.set(key, (source = oneAtATime(openSource(agentId, machineId))));
+  return source;
+}
+
+function oneAtATime(source: GameSource): GameSource {
+  return {
+    kind: source.kind,
+    prepare: source.prepare,
+    tidy: () => inTurn(async () => source.tidy?.()),
+    play: (move, onProgress, signal, wager) =>
+      inTurn(() => {
+        signal.throwIfAborted();
+        return source.play(move, onProgress, signal, wager);
+      }),
+  };
+}
+
+function openSource(agentId: bigint, machineId: number): GameSource {
+  const { config, provider, wallet, signer } = browserAccount();
   // Start loading the encryption library now, so the first match does not wait for it.
   void browserRelayer(config.rpcUrl).catch((error) => console.warn("relayer not ready yet", error));
+  const arena = ethersArena(signer, config.arena);
 
-  return createLiveSource({
+  let house = "";
+  const source = createLiveSource({
     player: wallet.address,
     agentId,
+    machineId,
     arenaAddress: config.arena,
-    arena: ethersArena(signer, config.arena),
+    arena,
     relayer: () => browserRelayer(config.rpcUrl),
     pending: pendingMatches(browserStore()),
     ensureFunds: async () => {
+      house = await readHouseAddress();
       if ((await provider.getBalance(wallet.address)) >= MIN_BALANCE) return;
-      await requestGuestFunds(wallet.address);
+      await requestGuestSetup(wallet.address);
       for (let tries = 0; tries < 40; tries++) {
         if ((await provider.getBalance(wallet.address)) >= MIN_BALANCE) return;
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
       throw new Error("The account could not be topped up");
     },
-    askHouse,
-    onResult: (matchId, { winner, capturedSlot }) =>
-      writeResult(browserStore(), agentId, matchId, winner, capturedSlot ?? 0),
+    house: {
+      get address() {
+        return house;
+      },
+      answer: async (matchId) => void (await post("/api/house/answer", { matchId: matchId.toString() })),
+      restock: () => void post("/api/keeper").catch((error) => console.warn("restock later", error)),
+    },
   });
+  return source;
 }

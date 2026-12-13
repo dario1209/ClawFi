@@ -1,129 +1,65 @@
 import { describe, expect, it } from "vitest";
 import type { GuestChain } from "./chain";
-import { MIN_BALANCE, OnboardError, onboardGuest, type OnboardStep } from "./onboard";
-import { memoryStore } from "./storage";
-import { GUEST_AGENT_KEY } from "./wallet";
+import { CLAIM_COOLDOWN, MIN_BALANCE, onboardGuest, OnboardError, type OnboardStep } from "./onboard";
 
-/** An in-memory chain that records every write, so tests can see exactly what onboarding did. */
-function fakeChain(initial: Partial<{ balance: bigint; claimed: bigint; operator: boolean; agents: bigint[] }> = {}) {
-  const calls: string[] = [];
-  const state = { balance: 0n, claimed: 0n, operator: false, agents: [] as bigint[], ...initial };
-  const chain: GuestChain & { calls: string[]; state: typeof state } = {
+const NOW = 1_000_000;
+
+function fakeChain(initial: Partial<{ balance: bigint; claimed: bigint; agent: bigint }> = {}) {
+  const state = { balance: 0n, claimed: 0n, agent: 0n, ...initial };
+  const asked: string[] = [];
+  const chain: GuestChain = {
     address: "0x00000000000000000000000000000000000000a1",
-    calls,
-    state,
     balance: async () => state.balance,
     lastClaim: async () => state.claimed,
-    claimCoins: async () => {
-      calls.push("claim");
-      state.claimed = 1n;
-    },
-    arenaIsOperator: async () => state.operator,
-    allowArena: async () => {
-      calls.push("allow");
-      state.operator = true;
-    },
-    agentOwnedBy: async (id) => state.agents.includes(id),
-    findAgent: async () => state.agents.at(-1) ?? null,
-    registerAgent: async () => {
-      calls.push("register");
-      const id = BigInt(state.agents.length + 1);
-      state.agents.push(id);
-      return id;
-    },
+    agentId: async () => state.agent,
   };
-  return chain;
+  const setUp = async (address: string) => {
+    asked.push(address);
+    Object.assign(state, { balance: MIN_BALANCE * 2n, claimed: BigInt(NOW), agent: state.agent || 5n });
+  };
+  const options = { chain, setUp, pollMs: 1, now: () => NOW };
+  return { chain, state, asked, options };
 }
 
-const funded = (chain: ReturnType<typeof fakeChain>) => async () => {
-  chain.calls.push("fund");
-  chain.state.balance = MIN_BALANCE * 3n;
-};
-
 describe("onboardGuest", () => {
-  it("sets up a brand-new account in order", async () => {
-    const chain = fakeChain();
+  it("asks once for a new account to be set up, and waits for it", async () => {
+    const { chain, asked, options } = fakeChain();
     const steps: OnboardStep[] = [];
-    const result = await onboardGuest({
-      chain,
-      fund: funded(chain),
-      store: memoryStore(),
-      onStep: (s) => steps.push(s),
-      pollMs: 1,
+    await expect(onboardGuest({ ...options, onStep: (s) => steps.push(s) })).resolves.toEqual({
+      address: chain.address,
+      agentId: 5n,
     });
-    expect(chain.calls).toEqual(["fund", "claim", "allow", "register"]);
-    expect(steps).toEqual(["funds", "coins", "permission", "agent"]);
-    expect(result).toEqual({ address: chain.address, agentId: 1n });
+    expect(asked).toEqual([chain.address]);
+    expect(steps).toEqual(["setup"]);
   });
 
-  it("does nothing a second time", async () => {
-    const chain = fakeChain();
-    const store = memoryStore();
-    await onboardGuest({ chain, fund: funded(chain), store, pollMs: 1 });
-    chain.calls.length = 0;
-
-    const again = await onboardGuest({ chain, fund: funded(chain), store, pollMs: 1 });
-    expect(chain.calls).toEqual([]);
-    expect(again.agentId).toBe(1n);
+  it("asks for nothing when the account is ready", async () => {
+    const { asked, options } = fakeChain({ balance: MIN_BALANCE, claimed: BigInt(NOW - 60), agent: 3n });
+    await expect(onboardGuest(options)).resolves.toMatchObject({ agentId: 3n });
+    expect(asked).toEqual([]);
   });
 
-  it("does not ask for funds when the account already has enough", async () => {
-    const chain = fakeChain({ balance: MIN_BALANCE });
-    await onboardGuest({ chain, fund: funded(chain), store: memoryStore(), pollMs: 1 });
-    expect(chain.calls).not.toContain("fund");
+  it("collects the daily coins, and plays on even if that fails", async () => {
+    const old = BigInt(NOW - CLAIM_COOLDOWN - 120);
+    const due = fakeChain({ balance: MIN_BALANCE, claimed: old, agent: 3n });
+    await onboardGuest(due.options);
+    expect(due.asked).toHaveLength(1);
+
+    const limited = fakeChain({ balance: MIN_BALANCE, claimed: old, agent: 3n });
+    const failing = { ...limited.options, setUp: async () => Promise.reject(new Error("429")) };
+    await expect(onboardGuest(failing)).resolves.toMatchObject({ agentId: 3n });
   });
 
-  it("resumes after a failure without repeating finished steps", async () => {
-    const chain = fakeChain({ balance: MIN_BALANCE });
-    const store = memoryStore();
-    const original = chain.allowArena;
-    chain.allowArena = async () => {
-      throw new Error("network dropped");
-    };
-    await expect(onboardGuest({ chain, fund: funded(chain), store, pollMs: 1 })).rejects.toMatchObject({
-      code: "step-failed",
-      step: "permission",
-    });
-    expect(chain.calls).toEqual(["claim"]);
-
-    chain.allowArena = original;
-    await onboardGuest({ chain, fund: funded(chain), store, pollMs: 1 });
-    expect(chain.calls).toEqual(["claim", "allow", "register"]);
+  it("reports a request that fails for a new account", async () => {
+    const { options } = fakeChain();
+    const failing = onboardGuest({ ...options, setUp: async () => Promise.reject(new Error("503")) });
+    await expect(failing).rejects.toMatchObject({ name: "OnboardError", code: "setup-failed" });
   });
 
-  it("finds an agent it registered before the page was reloaded, instead of registering another", async () => {
-    const chain = fakeChain({ balance: MIN_BALANCE, claimed: 1n, operator: true, agents: [4n] });
-    const result = await onboardGuest({ chain, fund: funded(chain), store: memoryStore(), pollMs: 1 });
-    expect(chain.calls).toEqual([]);
-    expect(result.agentId).toBe(4n);
-  });
-
-  it("ignores a saved agent the account does not own", async () => {
-    const chain = fakeChain({ balance: MIN_BALANCE, claimed: 1n, operator: true, agents: [] });
-    const store = memoryStore({ [GUEST_AGENT_KEY]: "9" });
-    const result = await onboardGuest({ chain, fund: funded(chain), store, pollMs: 1 });
-    expect(chain.calls).toEqual(["register"]);
-    expect(result.agentId).toBe(1n);
-    expect(store.get(GUEST_AGENT_KEY)).toBe("1");
-  });
-
-  it("reports a failed funding request as such", async () => {
-    const chain = fakeChain();
-    const failing = onboardGuest({
-      chain,
-      fund: async () => {
-        throw new Error("503");
-      },
-      store: memoryStore(),
-      pollMs: 1,
-    });
-    await expect(failing).rejects.toMatchObject({ name: "OnboardError", code: "funding-failed", step: "funds" });
-  });
-
-  it("gives up when funds never arrive", async () => {
-    const chain = fakeChain();
-    const waiting = onboardGuest({ chain, fund: async () => {}, store: memoryStore(), pollMs: 1, timeoutMs: 20 });
+  it("gives up when setup never lands", async () => {
+    const { options } = fakeChain();
+    const waiting = onboardGuest({ ...options, setUp: async () => {}, timeoutMs: 20 });
     await expect(waiting).rejects.toBeInstanceOf(OnboardError);
-    await expect(waiting).rejects.toMatchObject({ code: "funding-timeout" });
+    await expect(waiting).rejects.toMatchObject({ code: "setup-timeout" });
   });
 });

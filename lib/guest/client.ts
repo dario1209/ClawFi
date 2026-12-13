@@ -1,9 +1,9 @@
-/** Asks the server to send a guest account its starting funds. Resolves when none are needed or they are on the way. */
-export async function requestGuestFunds(address: string): Promise<void> {
-  const response = await fetch("/api/guest/fund", {
+/** Asks the server to set up a guest account: funds, starter coins and an agent. Resolves once they are on the way. */
+export async function requestGuestSetup(address: string): Promise<void> {
+  const response = await fetch("/api/guest/welcome", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ address }),
   });
-  if (!response.ok) throw new Error(`funding request failed with status ${response.status}`);
+  if (!response.ok) throw new Error(`setup request failed with status ${response.status}`);
 }

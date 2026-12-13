@@ -2,7 +2,7 @@ import { Wallet } from "ethers";
 import { describe, expect, it } from "vitest";
 import { fromSaveCode, restoreFromCode, toSaveCode } from "./saveCode";
 import { memoryStore } from "./storage";
-import { GUEST_AGENT_KEY, GUEST_KEY, loadOrCreateGuest } from "./wallet";
+import { GUEST_KEY, loadOrCreateGuest } from "./wallet";
 
 const key = Wallet.createRandom().privateKey;
 
@@ -25,14 +25,12 @@ describe("the save code", () => {
   it("switches the browser to the saved account and keeps the old one aside", () => {
     const store = memoryStore();
     const old = loadOrCreateGuest(store).wallet.privateKey;
-    store.set(GUEST_AGENT_KEY, "7");
 
     expect(restoreFromCode(store, "nonsense")).toBe(false);
     expect(store.get(GUEST_KEY)).toBe(old);
 
     expect(restoreFromCode(store, toSaveCode(key))).toBe(true);
     expect(loadOrCreateGuest(store).wallet.privateKey).toBe(key);
-    expect(store.get(GUEST_AGENT_KEY)).toBeNull();
     expect(store.get(`${GUEST_KEY}.previous`)).toBe(old);
   });
 });

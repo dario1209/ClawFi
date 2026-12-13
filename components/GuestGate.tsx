@@ -30,7 +30,7 @@ export function GuestGate() {
       ) : (
         <>
           <h2 className="play__title">
-            {guest.phase === "working" ? STEP_COPY[guest.step] : STEP_COPY.funds}
+            {guest.phase === "working" ? STEP_COPY[guest.step] : STEP_COPY.setup}
             <span className="play__dot" aria-hidden="true" />
           </h2>
           <p className="play__text">This only takes a moment.</p>

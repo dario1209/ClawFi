@@ -1,77 +1,183 @@
 import type { Move, Slot } from "../game/rules";
 import { SLOTS } from "../game/rules";
-import type { GameSource, MatchResult } from "../game/source";
-import { Status, type Arena } from "./arena";
-import { tidyMatches, type PendingMatches } from "./pending";
-import { reveal, sealMove, sealWager, type Relayer, type Sealed } from "./relayer";
+import type { GameSource, MatchProgress, MatchResult } from "../game/source";
+import { SPONSORED_MACHINE_ID, Status, TakenError, type Arena, type ResultHandles } from "./arena";
+import { readLobby } from "./lobby";
+import { chooseOpponent } from "./matchmaking";
+import { finish, tidyMatches, type PendingMatches } from "./pending";
+import { reveal, sealEntry, type Relayer, type Revealed, type Sealed } from "./relayer";
 
 /** Wagers a player can choose, in whole CLAW. The house always puts up the largest, so each is matched in full. */
 export const WAGERS = [5, 10, 25] as const;
 export const DEFAULT_WAGER = 10;
 export const COIN_UNIT = 1_000_000n;
 
+/** The match could not start, for a reason worth telling the player. */
+export class MachineClosedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MachineClosedError";
+  }
+}
+
+export type House = {
+  address: string;
+  /** Asks the house to answer a challenge this player posted. */
+  answer: (matchId: bigint) => Promise<void>;
+  /** Tells the house one of its challenges was used, so it can put out another. Never waited for. */
+  restock: () => void;
+};
+
 export type LiveDeps = {
   /** The player's address, the sender of every step. */
   player: string;
   agentId: bigint;
+  machineId: number;
   arenaAddress: string;
   arena: Arena;
   relayer: () => Promise<Relayer>;
   pending: PendingMatches;
   /** Makes sure the player can still pay for the steps of one match. */
   ensureFunds: () => Promise<void>;
-  /** Asks the house to take the other side of a match. Resolves once it has joined and locked its move. */
-  askHouse: (matchId: bigint) => Promise<void>;
+  house: House;
   /** Told about each result as soon as it is known. */
   onResult?: (matchId: bigint, result: MatchResult) => void;
+  /** How long a posted challenge waits for a real player before the house is asked. */
+  rivalWaitMs?: number;
+  /** How long to wait for the house after asking it. */
+  answerTimeoutMs?: number;
+  /** How long the challenger gives the other side to pay out before doing it themselves. */
+  payoutGraceMs?: number;
   pollMs?: number;
-  joinTimeoutMs?: number;
+  now?: () => number;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A match on the live arena against the house. */
+/** How many taken challenges are passed over before posting one instead. */
+const TRIES = 3;
+
+type Played = { matchId: bigint; side: "A" | "B"; vsHouse: boolean; handles: ResultHandles };
+
+/** A match on the live arena, against another player when there is one and the house when there is not. */
 export function createLiveSource(deps: LiveDeps): GameSource {
-  const { arena, agentId, player, arenaAddress, pending } = deps;
-  const pollMs = deps.pollMs ?? 2000;
-  const joinTimeoutMs = deps.joinTimeoutMs ?? 90_000;
+  const { arena, agentId, player, arenaAddress, pending, machineId, house } = deps;
+  const staked = machineId !== SPONSORED_MACHINE_ID;
+  const pollMs = deps.pollMs ?? 1500;
+  const rivalWaitMs = deps.rivalWaitMs ?? 15_000;
+  const answerTimeoutMs = deps.answerTimeoutMs ?? 90_000;
+  const payoutGraceMs = deps.payoutGraceMs ?? 12_000;
+  const now = deps.now ?? (() => Date.now() / 1000);
 
-  /** Waits for the house to sit down, and gives up as soon as it says it will not. */
-  async function waitForOpponent(matchId: bigint, house: Promise<void>, signal: AbortSignal): Promise<void> {
+  let ready: { key: string; entry: Promise<Sealed> } | null = null;
+  /** Paying out the last match, which carries on behind its result. */
+  let finishing: Promise<unknown> = Promise.resolve();
+  let timeout: number | null = null;
+
+  /** Seals a choice once. Asking again for the same one gets the work already done or under way. */
+  function seal(move: Move, wager: number) {
+    const key = [move.slot, move.grip, move.precision, staked ? wager : ""].join(":");
+    if (ready?.key === key) return ready;
+    const entry = deps
+      .relayer()
+      .then((r) => sealEntry(r, arenaAddress, player, move, staked ? BigInt(wager) * COIN_UNIT : undefined));
+    const next = { key, entry };
+    // A failure is reported where the value is used, and the next attempt starts afresh.
+    entry.catch(() => {
+      if (ready === next) ready = null;
+    });
+    return (ready = next);
+  }
+
+  /** Posts a challenge and waits for someone to take it: a real player for a while, then the house. */
+  async function post(
+    entry: Sealed,
+    waitForRival: boolean,
+    step: (progress: MatchProgress) => void,
+    signal: AbortSignal,
+  ): Promise<Played> {
+    const matchId = await arena.open(machineId, agentId, entry);
+    pending.add(matchId);
+    step("waiting-for-opponent");
+
+    const started = Date.now();
+    const rivalUntil = started + (waitForRival ? rivalWaitMs : 0);
+    let asked: number | null = null;
     let refusal: unknown;
-    house.catch((error) => (refusal = error ?? new Error("The house did not take the match")));
-    const deadline = Date.now() + joinTimeoutMs;
 
-    while ((await arena.info(matchId)).status !== Status.Joined) {
+    for (;;) {
       signal.throwIfAborted();
+      const info = await arena.info(matchId);
+      if (info.status === Status.Resolving || info.status === Status.Settled) {
+        const vsHouse = info.ownerB.toLowerCase() === house.address.toLowerCase();
+        return { matchId, side: "A", vsHouse, handles: await arena.resultHandles(matchId) };
+      }
+      if (info.status === Status.Cancelled) throw new Error("The challenge was withdrawn");
+      if (asked === null && Date.now() >= rivalUntil) {
+        asked = Date.now();
+        house.answer(matchId).catch((error) => (refusal = error ?? new Error("The house did not take the match")));
+      }
       if (refusal) throw refusal;
-      if (Date.now() > deadline) throw new Error("No opponent joined in time");
+      if (asked !== null && Date.now() - asked > answerTimeoutMs) throw new Error("No opponent came in time");
       await sleep(pollMs);
     }
   }
 
-  type Prepared = { key: string; wager: Promise<Sealed>; move: Promise<Sealed> };
-  let ready: Prepared | null = null;
-  /** Paying out the last match, which carries on behind its result. */
-  let finishing: Promise<unknown> = Promise.resolve();
+  /** Finds an opponent and gets the match answered, one way or the other. */
+  async function meet(
+    entry: Sealed,
+    step: (progress: MatchProgress) => void,
+    signal: AbortSignal,
+  ): Promise<Played> {
+    const taken = new Set<bigint>();
+    timeout ??= await arena.decryptTimeout();
+    for (;;) {
+      signal.throwIfAborted();
+      const lobby = await readLobby(arena, machineId, timeout);
+      const choice = chooseOpponent({ ...lobby, me: player, house: house.address, now: now(), skip: taken });
+      if (choice.kind === "post" || taken.size >= TRIES) {
+        step("locking-in");
+        return post(entry, choice.kind === "post" && choice.waitForRival, step, signal);
+      }
 
-  /** Seals a choice once. Asking again for the same one gets the work already done or under way. */
-  function seal(move: Move, wager: number): Prepared {
-    const key = [move.slot, move.grip, move.precision, wager].join(":");
-    if (ready?.key === key) return ready;
-    const relayer = deps.relayer();
-    const next: Prepared = {
-      key,
-      wager: relayer.then((r) => sealWager(r, arenaAddress, player, BigInt(wager) * COIN_UNIT)),
-      move: relayer.then((r) => sealMove(r, arenaAddress, player, move)),
-    };
-    // A failure is reported where the values are used, and the next attempt starts afresh.
-    const forget = () => {
-      if (ready === next) ready = null;
-    };
-    next.wager.catch(forget);
-    next.move.catch(forget);
-    return (ready = next);
+      step("locking-in");
+      await waitUntilFree(signal);
+      try {
+        pending.add(choice.matchId);
+        const handles = await arena.answer(choice.matchId, agentId, entry);
+        return { matchId: choice.matchId, side: "B", vsHouse: choice.house, handles };
+      } catch (error) {
+        // On any other failure the answer may still land, so the match stays on the list to be checked.
+        if (!(error instanceof TakenError)) throw error;
+        pending.remove(choice.matchId);
+        taken.add(choice.matchId);
+      }
+    }
+  }
+
+  /** The Sponsored machine takes one match at a time. */
+  async function waitUntilFree(signal: AbortSignal) {
+    if (staked) return;
+    const until = Date.now() + answerTimeoutMs;
+    for (;;) {
+      signal.throwIfAborted();
+      const { stocked, busy } = await arena.available(machineId);
+      if (!stocked) throw new MachineClosedError("The machine is being refilled. Try again in a minute.");
+      if (!busy) return;
+      if (Date.now() > until) throw new MachineClosedError("Someone else is at the machine. Try again in a minute.");
+      await sleep(pollMs);
+    }
+  }
+
+  /** Pays out behind the result. */
+  async function payOutLater(played: Played, result: Revealed) {
+    // Between two players both browsers know the result. The one who answered pays out; the challenger only
+    // steps in if that does not happen, so the two do not spend the same step twice.
+    if (played.side === "A" && !played.vsHouse) {
+      await sleep(payoutGraceMs);
+      if ((await arena.info(played.matchId)).status !== Status.Resolving) return;
+    }
+    await finish(arena, played.matchId, result);
   }
 
   return {
@@ -81,47 +187,40 @@ export function createLiveSource(deps: LiveDeps): GameSource {
       onProgress("placing-wager");
       const sealed = seal(move, wager);
       ready = null; // each match seals anew
-      await finishing;
+      // The Sponsored machine stays busy until the last match is paid out.
+      if (!staked) await finishing;
       await deps.ensureFunds();
       const relayer = await deps.relayer();
-      await tidyMatches(arena, relayer, pending);
-
-      const sealedWager = await sealed.wager;
-      signal.throwIfAborted();
-      const matchId = await arena.create(agentId, sealedWager);
-      pending.add(matchId);
 
       try {
-        onProgress("waiting-for-opponent");
-        const house = deps.askHouse(matchId);
-        await waitForOpponent(matchId, house, signal);
-
-        onProgress("locking-in");
-        await arena.commit(matchId, agentId, await sealed.move);
-        await house;
+        const entry = await sealed.entry;
+        signal.throwIfAborted();
+        const played = await meet(entry, onProgress, signal);
 
         onProgress("working-out-result");
-        await arena.settle(matchId);
-        const handles = await arena.resultHandles(matchId);
-        const revealed = await reveal(relayer, handles.outcome, handles.capturedSlot);
+        const revealed = await reveal(relayer, played.handles.outcome, played.handles.capturedSlot);
         // The result is proven and public from here, so the player sees it while the payout goes through.
-        finishing = arena
-          .finalize(matchId, revealed.encoded, revealed.proof)
-          .then(() => pending.remove(matchId))
-          .catch((error) => console.warn(`match ${matchId} will be paid out later`, error));
+        finishing = payOutLater(played, revealed)
+          .then(() => pending.remove(played.matchId))
+          .catch((error) => console.warn(`match ${played.matchId} will be paid out later`, error));
+        if (played.vsHouse) house.restock();
 
-        const capturedSlot = SLOTS.find((slot): slot is Slot => slot === revealed.capturedSlot) ?? null;
+        const mine = played.side === "A" ? 1 : 2;
         const result: MatchResult = {
-          winner: revealed.outcome === 1 ? "you" : revealed.outcome === 2 ? "opponent" : "draw",
-          capturedSlot,
+          winner: revealed.outcome === 0 ? "draw" : revealed.outcome === mine ? "you" : "opponent",
+          capturedSlot: SLOTS.find((slot): slot is Slot => slot === revealed.capturedSlot) ?? null,
         };
-        deps.onResult?.(matchId, result);
+        deps.onResult?.(played.matchId, result);
         return result;
       } catch (error) {
-        // Takes back the wager straight away when nobody has joined. Anything further along is settled later.
-        await tidyMatches(arena, relayer, pending);
+        // Takes back an unanswered challenge straight away. Anything further along is finished later.
+        await tidyMatches(arena, relayer, pending, player, now);
         throw error;
       }
+    },
+    /** Finishes matches left over from an earlier visit. */
+    async tidy() {
+      await tidyMatches(arena, await deps.relayer(), pending, player, now);
     },
   };
 }

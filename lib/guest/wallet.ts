@@ -3,7 +3,6 @@ import type { KeyValueStore } from "./storage";
 
 export const GUEST_KEY = "clawfi.guest.v1";
 export const GUEST_KEY_UNREADABLE = `${GUEST_KEY}.unreadable`;
-export const GUEST_AGENT_KEY = `${GUEST_KEY}.agent`;
 
 /**
  * The guest account: a key made in the player's browser the first time they play, then reused.
@@ -20,11 +19,9 @@ export function loadOrCreateGuest(store: KeyValueStore): { wallet: Wallet; creat
       return { wallet: new Wallet(stored), created: false };
     } catch {
       store.set(GUEST_KEY_UNREADABLE, stored);
-      store.remove(GUEST_AGENT_KEY);
     }
   }
   const wallet = Wallet.createRandom();
   store.set(GUEST_KEY, wallet.privateKey);
-  store.remove(GUEST_AGENT_KEY);
   return { wallet: new Wallet(wallet.privateKey), created: true };
 }

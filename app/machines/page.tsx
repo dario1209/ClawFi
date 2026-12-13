@@ -23,7 +23,7 @@ const MACHINES = [
     id: "sponsored",
     name: "The Sponsored machine",
     line: "A fixed entry, and a hidden prize behind every bear.",
-    tag: "Practice for now",
+    tag: "A prize behind every bear",
     art: ART.machines.sponsored,
   },
 ] as const;

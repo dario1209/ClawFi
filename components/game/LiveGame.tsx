@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { GuestGate } from "@/components/GuestGate";
 import type { MachineTheme } from "@/components/machine/Machine";
 import { readChainConfig } from "@/lib/chain/config";
 import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/session";
+import { SPONSORED_MACHINE_ID, WAGER_MACHINE_ID } from "@/lib/match/arena";
 import { browserLiveSource } from "@/lib/match/session";
 import { GameScreen } from "./GameScreen";
 import { PracticeGame } from "./PracticeGame";
@@ -20,22 +21,31 @@ const arenaConfigured = (() => {
   }
 })();
 
-/**
- * The Wager machine plays live as soon as the player's account is ready. The Sponsored machine has no live
- * opponent yet, so it plays practice matches.
- */
+const MACHINE_IDS: { [name in MachineTheme]: number } = {
+  wager: WAGER_MACHINE_ID,
+  sponsored: SPONSORED_MACHINE_ID,
+};
+
+/** Both machines play live as soon as the player's account is ready. */
 export function LiveGame({ machine }: { machine: MachineTheme }) {
-  return machine === "wager" && arenaConfigured ? <ArenaGame /> : <PracticeGame machine={machine} />;
+  return arenaConfigured ? <ArenaGame machine={machine} /> : <PracticeGame machine={machine} />;
 }
 
-function ArenaGame() {
+function ArenaGame({ machine }: { machine: MachineTheme }) {
   const guest = useSyncExternalStore(subscribeGuest, getGuestState, getServerGuestState);
   const [practicing, setPracticing] = useState(false);
   const agentId = guest.phase === "ready" ? guest.agentId : null;
-  const source = useMemo(() => (agentId === null ? null : browserLiveSource(agentId)), [agentId]);
+  const source = useMemo(
+    () => (agentId === null ? null : browserLiveSource(agentId, MACHINE_IDS[machine])),
+    [agentId, machine],
+  );
 
-  if (practicing) return <PracticeGame machine="wager" />;
-  if (source) return <GameScreen source={source} />;
+  useEffect(() => {
+    void source?.tidy?.().catch((error) => console.warn("could not finish older matches", error));
+  }, [source]);
+
+  if (practicing) return <PracticeGame machine={machine} />;
+  if (source) return <GameScreen source={source} theme={machine} />;
 
   return (
     <div className={styles.setup}>

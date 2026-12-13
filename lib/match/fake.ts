@@ -1,11 +1,19 @@
 // Test doubles for the arena and the relayer: just enough of the contract's rules to exercise the match flow.
-import { Status, type Arena, type MatchInfo } from "./arena";
+import { Status, TakenError, type Arena, type MatchInfo } from "./arena";
 import type { Relayer } from "./relayer";
+
+const ZERO = "0x0000000000000000000000000000000000000000";
+const HANDLES = { outcome: "0x01", capturedSlot: "0x02" };
+
+/** The address the fake gives the owner of an agent. */
+export const addressOf = (agent: bigint) => `0x${agent.toString(16).padStart(40, "0")}`;
 
 export function fakeArena() {
   const matches = new Map<bigint, MatchInfo>();
   const calls: string[] = [];
+  const state = { stocked: true, busy: false };
   let next = 0n;
+
   const get = (id: bigint) => {
     const match = matches.get(id);
     if (!match) throw new Error("unknown match");
@@ -17,50 +25,59 @@ export function fakeArena() {
     return match;
   };
 
-  const seat = (agent: bigint): Arena => ({
-    create: async () => {
-      const id = ++next;
-      matches.set(id, {
-        machineId: 0,
-        status: Status.Open,
-        deadline: 0,
-        agentA: agent,
-        agentB: 0n,
-        committedA: false,
-        committedB: false,
+  const seat = (agent: bigint): Arena => {
+    const take = async (id: bigint, agentId: bigint) => {
+      const match = get(id);
+      if (match.status !== Status.Open) throw new TakenError(id);
+      Object.assign(match, {
+        status: Status.Resolving,
+        agentB: agentId,
+        ownerB: addressOf(agentId),
+        deadline: 1000,
       });
-      calls.push("create");
-      return id;
-    },
-    join: async (id, agentId) => {
-      Object.assign(need(id, Status.Open), { status: Status.Joined, agentB: agentId, deadline: 1000 });
-      calls.push("join");
-    },
-    commit: async (id, agentId) => {
-      const match = need(id, Status.Joined);
-      if (agentId === match.agentA) match.committedA = true;
-      else match.committedB = true;
-      calls.push(`commit:${agentId}`);
-    },
-    info: async (id) => ({ ...get(id) }),
-    settle: async (id) => {
-      const match = need(id, Status.Joined);
-      if (!match.committedA || !match.committedB) throw new Error("not ready");
-      Object.assign(match, { status: Status.Settling, deadline: 2 ** 40 });
-      calls.push("settle");
-    },
-    resultHandles: async () => ({ outcome: "0x01", capturedSlot: "0x02" }),
-    finalize: async (id) => {
-      need(id, Status.Settling).status = Status.Settled;
-      calls.push("finalize");
-    },
-    cancel: async (id) => {
-      need(id, Status.Open, Status.Joined, Status.Settling).status = Status.Cancelled;
-      calls.push("cancel");
-    },
-  });
+      calls.push(`answer:${agentId}`);
+      return { ...HANDLES };
+    };
 
-  return { calls, matches, seat };
+    return {
+      open: async (machineId, agentId) => {
+        const id = ++next;
+        matches.set(id, {
+          machineId,
+          status: Status.Open,
+          winnerSide: 0,
+          caughtSlot: 0,
+          openedAt: 0,
+          deadline: 0,
+          agentA: agentId,
+          agentB: 0n,
+          ownerA: addressOf(agentId),
+          ownerB: ZERO,
+        });
+        calls.push(`open:${agent}`);
+        return id;
+      },
+      answer: take,
+      autoplayAnswer: take,
+      info: async (id) => ({ ...get(id) }),
+      waiting: async (machineId) =>
+        [...matches].filter(([, m]) => m.status === Status.Open && m.machineId === machineId).map(([id]) => id),
+      count: async () => next,
+      available: async () => ({ ...state }),
+      decryptTimeout: async () => 1000,
+      resultHandles: async () => ({ ...HANDLES }),
+      finalize: async (id) => {
+        need(id, Status.Resolving).status = Status.Settled;
+        calls.push("finalize");
+      },
+      cancel: async (id) => {
+        need(id, Status.Open, Status.Resolving).status = Status.Cancelled;
+        calls.push("cancel");
+      },
+    };
+  };
+
+  return { calls, matches, state, seat };
 }
 
 export function fakeRelayer(outcome = 1n, capturedSlot = 3n): Relayer {

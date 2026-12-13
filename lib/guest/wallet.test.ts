@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { memoryStore } from "./storage";
-import { GUEST_AGENT_KEY, GUEST_KEY, GUEST_KEY_UNREADABLE, loadOrCreateGuest } from "./wallet";
+import { GUEST_KEY, GUEST_KEY_UNREADABLE, loadOrCreateGuest } from "./wallet";
 
 describe("loadOrCreateGuest", () => {
   it("creates a key the first time and saves it", () => {
@@ -22,12 +22,11 @@ describe("loadOrCreateGuest", () => {
     expect(loadOrCreateGuest(memoryStore()).wallet.address).not.toBe(loadOrCreateGuest(memoryStore()).wallet.address);
   });
 
-  it("keeps an unreadable value for recovery instead of overwriting it, and forgets the old agent", () => {
-    const store = memoryStore({ [GUEST_KEY]: "garbage", [GUEST_AGENT_KEY]: "7" });
+  it("keeps an unreadable value for recovery instead of overwriting it", () => {
+    const store = memoryStore({ [GUEST_KEY]: "garbage" });
     const { wallet, created } = loadOrCreateGuest(store);
     expect(created).toBe(true);
     expect(store.get(GUEST_KEY_UNREADABLE)).toBe("garbage");
     expect(store.get(GUEST_KEY)).toBe(wallet.privateKey);
-    expect(store.get(GUEST_AGENT_KEY)).toBeNull();
   });
 });

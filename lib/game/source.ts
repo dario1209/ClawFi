@@ -8,10 +8,10 @@ export type MatchResult = {
 };
 
 /**
- * Where a locked-in match is. A live match goes through all four; a practice match has no wager to place and
- * nothing of its own to lock in after the opponent arrives.
+ * Where a locked-in match is. A live match seals the choice, drops, sometimes waits for an opponent, and reveals.
+ * A practice match has nothing to seal or send.
  */
-export type MatchProgress = "placing-wager" | "waiting-for-opponent" | "locking-in" | "working-out-result";
+export type MatchProgress = "placing-wager" | "locking-in" | "waiting-for-opponent" | "working-out-result";
 
 /**
  * Where a match comes from. The game screen only knows this shape, so the same screen plays a practice match
@@ -25,6 +25,8 @@ export type GameSource = {
   readonly kind: "practice" | "live";
   /** Gets a move ready before it is dropped, so the drop itself has less to wait for. */
   prepare?(move: Move, wager: number): void;
+  /** Finishes matches left unfinished by an earlier visit. */
+  tidy?(): Promise<void>;
   play(
     move: Move,
     onProgress: (progress: MatchProgress) => void,
