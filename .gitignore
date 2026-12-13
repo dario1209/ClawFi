@@ -18,3 +18,6 @@ next-env.d.ts
 
 # os
 .DS_Store
+
+# copied from node_modules by scripts/copy-relayer.mjs
+public/relayer/

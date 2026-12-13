@@ -10,6 +10,7 @@ export function MoveControls({
   onSlot,
   onGrip,
   onDrop,
+  stake,
 }: {
   slot: Slot | null;
   grip: number;
@@ -17,6 +18,8 @@ export function MoveControls({
   onSlot: (slot: Slot) => void;
   onGrip: (grip: number) => void;
   onDrop: () => void;
+  /** Present when the match is played for a wager. */
+  stake?: { options: readonly number[]; value: number; onChange: (value: number) => void };
 }) {
   const precision = BUDGET - grip;
   const chance = slot === null ? null : Math.round(grabChance(slot, grip) * 100);
@@ -82,6 +85,31 @@ export function MoveControls({
             : `Your claw holds bear ${slot} about ${chance} times in 100. A steady hand only matters if you both reach for the same bear.`}
         </p>
       </fieldset>
+
+      {stake && (
+        <fieldset className={styles.field} disabled={disabled}>
+          <legend className={styles.legend}>Your wager</legend>
+          <div className={styles.stakeChoices}>
+            {stake.options.map((option) => (
+              <label key={option} className={styles.bearChoice}>
+                <input
+                  type="radio"
+                  name="wager"
+                  value={option}
+                  checked={stake.value === option}
+                  onChange={() => stake.onChange(option)}
+                  className={styles.visuallyHidden}
+                />
+                <span className={styles.bearChoiceFace}>
+                  <strong>{option}</strong>
+                  <small>CLAW</small>
+                </span>
+              </label>
+            ))}
+          </div>
+          <p className={styles.hint}>Your wager stays secret. The winner takes it from the loser.</p>
+        </fieldset>
+      )}
 
       <button type="submit" className={styles.dropButton} disabled={disabled || slot === null}>
         Drop the claw

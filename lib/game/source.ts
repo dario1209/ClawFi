@@ -7,8 +7,11 @@ export type MatchResult = {
   capturedSlot: Slot | null;
 };
 
-/** Where a locked-in match is: the opponent has not locked in yet, or both have and the result is being worked out. */
-export type MatchProgress = "waiting-for-opponent" | "working-out-result";
+/**
+ * Where a locked-in match is. A live match goes through all four; a practice match has no wager to place and
+ * nothing of its own to lock in after the opponent arrives.
+ */
+export type MatchProgress = "placing-wager" | "waiting-for-opponent" | "locking-in" | "working-out-result";
 
 /**
  * Where a match comes from. The game screen only knows this shape, so the same screen plays a practice match
@@ -20,5 +23,11 @@ export type MatchProgress = "waiting-for-opponent" | "working-out-result";
 export type GameSource = {
   /** "practice" matches stake nothing and use a scripted opponent. "live" ones are real. */
   readonly kind: "practice" | "live";
-  play(move: Move, onProgress: (progress: MatchProgress) => void, signal: AbortSignal): Promise<MatchResult>;
+  play(
+    move: Move,
+    onProgress: (progress: MatchProgress) => void,
+    signal: AbortSignal,
+    /** In whole CLAW. Practice matches stake nothing and ignore it. */
+    wager?: number,
+  ): Promise<MatchResult>;
 };

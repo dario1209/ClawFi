@@ -239,6 +239,12 @@
   gap: 8px;
 }
 
+.stakeChoices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
 .bearChoiceFace {
   display: grid;
   gap: 2px;
@@ -372,4 +378,25 @@ input:focus-visible + .bearChoiceFace {
   .result {
     animation: none;
   }
+}
+
+.setup {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: clamp(48px, 12vh, 120px);
+}
+
+.setup > section {
+  padding-bottom: 24px;
+}
+
+.practiceLink {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

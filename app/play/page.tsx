@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import clawfiLockup from "../../public/brand/logo-lockup.svg";
-import { PracticeGame } from "@/components/game/PracticeGame";
+import { LiveGame } from "@/components/game/LiveGame";
 import styles from "@/components/game/game.module.css";
 
 export const metadata: Metadata = {
@@ -19,7 +19,7 @@ export default function PlayPage() {
         </Link>
       </header>
       <h1 className={styles.visuallyHidden}>Play ClawFi</h1>
-      <PracticeGame />
+      <LiveGame />
     </main>
   );
 }

@@ -5,6 +5,7 @@ import { task, types } from "hardhat/config";
 
 const COIN_DECIMALS = 6;
 const OPERATOR_UNTIL = 2n ** 47n;
+const LOG_WINDOW = 9_000;
 // A test player below this balance is topped up by the deployer.
 const MIN_PLAYER_BALANCE = parseEther("0.005");
 const PLAYER_TOP_UP = parseEther("0.01");
@@ -98,12 +99,17 @@ task("play-match", "Plays one full match between two test players and reports wh
       if (!(await coin.isOperator(player.address, arenaAddress))) {
         await (await asPlayer.getFunction("setOperator")(arenaAddress, OPERATOR_UNTIL)).wait();
       }
-      const existing = await registry.queryFilter(
-        registry.filters.AgentRegistered(null, player.address),
-        registryBlock,
-      );
-      if (existing.length > 0 && "args" in existing[0]) {
-        agents[name] = existing[0].args[0] as bigint;
+      // Nodes limit how many blocks one event search may cover, so search backwards a window at a time.
+      let existing;
+      if ((await registry.getFunction("balanceOf")(player.address)) > 0n) {
+        const mine = registry.filters.AgentRegistered(null, player.address);
+        for (let to = await ethers.provider.getBlockNumber(); !existing && to >= registryBlock; to -= LOG_WINDOW) {
+          const from = Math.max(registryBlock, to - LOG_WINDOW + 1);
+          existing = (await registry.queryFilter(mine, from, to))[0];
+        }
+      }
+      if (existing && "args" in existing) {
+        agents[name] = existing.args[0] as bigint;
       } else {
         const receipt = (await (await registry.connect(player).getFunction("registerAgent")()).wait())!;
         const log = receipt.logs
