@@ -4,7 +4,7 @@ import { time } from "@nomicfoundation/hardhat-network-helpers";
 import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
 
-import { AgentRegistry, ClawArena, TCIL } from "../types";
+import { AgentRegistry, ClawArena, Claw } from "../types";
 
 const COMMIT_TIMEOUT = 3600;
 const DECRYPT_TIMEOUT = 3600;
@@ -34,7 +34,7 @@ describe("ClawArena", function () {
   let bob: HardhatEthersSigner;
   let carol: HardhatEthersSigner;
   let registry: AgentRegistry;
-  let coin: TCIL;
+  let coin: Claw;
   let arena: ClawArena;
   let arenaAddress: string;
   let coinAddress: string;
@@ -43,7 +43,7 @@ describe("ClawArena", function () {
 
   async function deploy() {
     registry = (await (await ethers.getContractFactory("AgentRegistry")).deploy()) as AgentRegistry;
-    coin = (await (await ethers.getContractFactory("TCIL")).deploy()) as TCIL;
+    coin = (await (await ethers.getContractFactory("Claw")).deploy()) as Claw;
     arena = (await (
       await ethers.getContractFactory("ClawArena")
     ).deploy(await registry.getAddress(), await coin.getAddress(), COMMIT_TIMEOUT, DECRYPT_TIMEOUT)) as ClawArena;
@@ -541,7 +541,7 @@ describe("ClawArena", function () {
     });
   });
 
-  describe("TCIL", function () {
+  describe("Claw", function () {
     it("limits claims to one per cooldown", async function () {
       await expect(coin.connect(alice).claim()).to.be.revertedWithCustomError(coin, "ClaimTooSoon");
       await time.increase(24 * 3600 + 1);

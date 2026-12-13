@@ -11,7 +11,7 @@ const PENALTY = [0, 0, 0, 20, 40];
 const TIER = [0, 0, 0, 1, 2];
 const PRIZE_TYPE_POT = 0;
 
-// Machine 1 (Sponsored): the same bears, with an entry fee of 10 TCIL (6 decimals) per player per match.
+// Machine 1 (Sponsored): the same bears, with an entry fee of 10 CLAW (6 decimals) per player per match.
 // Starting value. The depositor is the deployer: ClawFi stocks this machine itself on the test network.
 const SPONSORED_ENTRY_FEE = 10_000_000;
 
@@ -20,7 +20,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deploy, execute } = hre.deployments;
 
   const registry = await deploy("AgentRegistry", { from: deployer, log: true });
-  const coin = await deploy("TCIL", { from: deployer, log: true });
+  const coin = await deploy("Claw", { from: deployer, log: true });
   const arena = await deploy("ClawArena", {
     from: deployer,
     log: true,
@@ -63,7 +63,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   }
 
   console.log(`AgentRegistry: ${registry.address}`);
-  console.log(`TCIL:          ${coin.address}`);
+  console.log(`Claw:          ${coin.address}`);
   console.log(`ClawArena:     ${arena.address}`);
   console.log(`PrizeVault:    ${vault.address}`);
   console.log(`PrizeShares:   ${prize.address}`);

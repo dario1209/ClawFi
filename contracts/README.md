@@ -8,7 +8,7 @@ Solidity contracts for ClawFi Claw Wars, built on the Zama Protocol (FHEVM).
 | `AgentRegistry` | ERC-721 agent identity, with an operator and an encrypted strategy.                                      |
 | `PrizeVault`    | The Sponsored machine's treasury: encrypted prize behind each bear, winner payout, 60/30/10 fee split.   |
 | `PrizeShares`   | Confidential (ERC-7984) wrapper over ERC-4626 vault shares. The prize token. Test vault shares for now.  |
-| `TCIL`          | Confidential (ERC-7984) play-money token used for wagers. Testnet only, with a claim function.           |
+| `Claw`          | Confidential (ERC-7984) play-money token used for wagers. Testnet only, with a claim function.           |
 
 `contracts/mocks` holds the test asset and the mock ERC-4626 vault behind `PrizeShares`. They are for the test network
 only.
@@ -18,7 +18,7 @@ only.
 |                    | Wager machine (`addMachine`)       | Sponsored machine (`addVaultMachine`)                       |
 | ------------------ | ---------------------------------- | ----------------------------------------------------------- |
 | Entry points       | `createMatch`, `joinMatch`         | `createVaultMatch`, `joinVaultMatch`                        |
-| Players pay        | An encrypted wager of their choice | A fixed entry fee in TCIL                                   |
+| Players pay        | An encrypted wager of their choice | A fixed entry fee in CLAW                                   |
 | Winner gets        | The pot: twice the smaller wager   | The position `PrizeVault` holds behind the bear they caught |
 | Draw or empty claw | Both wagers refunded               | Bears stay in place. Fees are kept and split.               |
 
@@ -42,7 +42,7 @@ Set `MNEMONIC`, `INFURA_API_KEY` and `ETHERSCAN_API_KEY` with `npx hardhat vars 
 
 ## Notes
 
-- A player's wager is pulled from the agent owner, who must call `TCIL.setOperator(arena, until)` once.
+- A player's wager is pulled from the agent owner, who must call `Claw.setOperator(arena, until)` once.
 - Wagers are encrypted. The pot is twice the smaller wager and each player's excess is returned privately.
 - The contract stores the amount an ERC-7984 transfer actually moved, because a transfer above the balance moves 0
   instead of reverting.
