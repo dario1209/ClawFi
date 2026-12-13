@@ -154,6 +154,11 @@ describe("YieldCatcher", function () {
       expect(await loans.ownerOf(positionId)).to.eq(bob.address);
       expect((await catcher.bearOf(bearId)).status).to.eq(Status.Sold);
       expect(await catcher.waitingBears()).to.deep.eq([0n, 0n, 0n, 0n, 0n]);
+      expect((await catcher.bearOf(bearId)).clawId).to.eq(b.id);
+      expect((await catcher.bearOf(bearId)).worth).to.eq(200n * USDC);
+      expect(await catcher.caughtBy(bob.address)).to.deep.eq([bearId]);
+      expect(await catcher.depositsOf(depositor.address)).to.deep.eq([bearId]);
+      expect(await catcher.clawsOf(alice.address)).to.deep.eq([a.id]);
 
       // Bob pays 85% of 200 and gets the rest of the 500 back. ClawFi takes 4% of 200.
       expect(await balance(bob)).to.eq(100_000n * USDC - 170n * USDC);

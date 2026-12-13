@@ -1,0 +1,301 @@
+.bear {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.breathe {
+  transform-origin: 410px 1045px;
+  animation: breathe 4.2s ease-in-out infinite;
+}
+
+.tilt {
+  transform-origin: 414px 899px;
+  animation: look 8s ease-in-out infinite;
+}
+
+.hop {
+  transform-origin: 410px 1045px;
+  animation: hop-now-and-then 9s ease-in-out infinite;
+}
+
+.eyelids {
+  opacity: 0;
+  animation: blink 4.6s step-end infinite;
+}
+
+.eyelids path {
+  fill: none;
+  stroke: #6b3a34;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.bear[data-mood="happy"] .hop {
+  animation: hop 1.2s ease-in-out infinite;
+}
+
+.bear[data-mood="hurt"] .tilt {
+  transform: rotate(9deg) translateY(6px);
+  animation: none;
+}
+
+.bear[data-mood="hurt"] .hop {
+  animation: none;
+}
+
+.bear[data-mood="hurt"] {
+  opacity: 0.88;
+}
+
+.bear[data-mood="asleep"] .eyelids {
+  opacity: 1;
+  animation: none;
+}
+
+.bear[data-mood="asleep"] .hop {
+  animation: none;
+}
+
+.bear[data-mood="asleep"] .tilt {
+  transform: rotate(-7deg);
+  animation: none;
+}
+
+.bear[data-mood="asleep"] .breathe {
+  animation-duration: 6.5s;
+}
+
+.patch rect {
+  fill: #fff7ea;
+  stroke: #c9a27e;
+  stroke-width: 2;
+}
+
+.zzz text {
+  fill: #6b5b7b;
+  font:
+    700 34px var(--font-display),
+    serif;
+  animation: drift-up 3s ease-in-out infinite;
+}
+
+.zzz text + text {
+  font-size: 26px;
+  animation-delay: -1.5s;
+}
+
+@keyframes breathe {
+  50% {
+    transform: scale(1.014, 1.026);
+  }
+}
+
+@keyframes look {
+  0%,
+  40%,
+  100% {
+    transform: rotate(0deg);
+  }
+  52%,
+  66% {
+    transform: rotate(-5deg);
+  }
+  78%,
+  88% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes hop-now-and-then {
+  0%,
+  86%,
+  100% {
+    transform: translateY(0);
+  }
+  90% {
+    transform: translateY(-20px);
+  }
+  94% {
+    transform: translateY(0) scale(1.04, 0.95);
+  }
+}
+
+@keyframes hop {
+  30% {
+    transform: translateY(-28px);
+  }
+  55% {
+    transform: translateY(0) scale(1.05, 0.94);
+  }
+}
+
+@keyframes blink {
+  0%,
+  94% {
+    opacity: 0;
+  }
+  95%,
+  98% {
+    opacity: 1;
+  }
+}
+
+@keyframes drift-up {
+  0% {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 8px -18px;
+  }
+}
+
+.claw {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.prongLeft,
+.prongRight {
+  transition: rotate 0.25s ease-in;
+}
+
+.prongLeft {
+  transform-origin: 394px 621px;
+}
+
+.prongRight {
+  transform-origin: 458px 621px;
+}
+
+.claw[data-closed="true"] .prongLeft {
+  rotate: -16deg;
+}
+
+.claw[data-closed="true"] .prongRight {
+  rotate: 16deg;
+}
+
+.crystalIcon {
+  width: auto;
+  height: 1.4em;
+  vertical-align: -0.3em;
+}
+
+.cushion {
+  width: 100%;
+  filter: saturate(2.6) brightness(0.95) drop-shadow(0 5px 6px rgb(59 85 120 / 0.35));
+}
+
+.wide {
+  width: 70%;
+}
+
+.tall {
+  width: auto;
+  height: 100%;
+}
+
+.lamp {
+  width: auto;
+  height: 100%;
+  filter: drop-shadow(0 0 14px rgb(255 214 140 / 0.95));
+  animation: glow 4s ease-in-out infinite;
+}
+
+@keyframes glow {
+  50% {
+    filter: drop-shadow(0 0 26px rgb(255 214 140 / 1));
+  }
+}
+
+.rug {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  aspect-ratio: 3;
+  border: 2px solid rgb(231 140 122 / 0.55);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fbdcd2 55%, #f4b3a3);
+}
+
+.rug img {
+  width: 14%;
+  margin: 0 1%;
+}
+
+.rug img:nth-child(odd) {
+  rotate: 70deg;
+}
+
+.bunting {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  border-top: 2px solid var(--brass);
+}
+
+.bunting img {
+  width: 30%;
+  transform-origin: top center;
+  animation: swing 5s ease-in-out infinite;
+}
+
+.bunting img:nth-child(2) {
+  animation-delay: -2s;
+}
+
+.mobile {
+  display: block;
+  width: 70%;
+  transform-origin: top center;
+  animation: swing 6s ease-in-out infinite;
+}
+
+@keyframes swing {
+  0%,
+  100% {
+    rotate: -4deg;
+  }
+  50% {
+    rotate: 4deg;
+  }
+}
+
+.keepsake {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.keepsake img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bear *,
+  .lamp,
+  .bunting img,
+  .mobile {
+    animation: none !important;
+  }
+}

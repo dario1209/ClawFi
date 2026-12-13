@@ -12,9 +12,11 @@ import { CLAIM_COOLDOWN } from "../guest/onboard";
 import { ethersArena, readFresh, send, SPONSORED_MACHINE_ID, WAGER_MACHINE_ID } from "../match/arena";
 import type { Relayer } from "../match/relayer";
 import { allowArena, readStakeTokens, TOKEN_UNIT, toUnits, wagerOptions } from "../match/tokens";
+import { readParts, type Actor } from "../yield/actions";
 import { playAutoplayRound } from "./autoplay";
 import { restockSponsor } from "./sponsor";
 import { answerChallenge, restockPool, sweep, type HouseDeps } from "./turn";
+import { settleWaiting, supplyMachine } from "./yield";
 
 /** The house matches the biggest wager on offer, so a player's wager is always met in full. */
 const houseWager = (name: string) => toUnits(Math.max(...wagerOptions(name)));
@@ -160,12 +162,23 @@ async function topUpGas() {
   }
 }
 
-async function stockSponsoredMachine() {
+/** One signer for the sponsor's key, so work that overlaps does not send two steps with the same number. */
+let sponsorAccount: { key: string; wallet: Wallet; signer: QueuedSigner } | null = null;
+function sponsor() {
   const key = process.env.SPONSOR_PRIVATE_KEY;
-  if (!key) return;
+  if (!key) return null;
+  if (sponsorAccount?.key !== key) {
+    const wallet = new Wallet(key);
+    sponsorAccount = { key, wallet, signer: new QueuedSigner(wallet.connect(connect().provider)) };
+  }
+  return sponsorAccount;
+}
+
+async function stockSponsoredMachine() {
+  const account = sponsor();
+  if (!account) return;
   const { config, rpcUrl, provider } = connect();
-  const wallet = new Wallet(key);
-  const signer = new QueuedSigner(wallet.connect(provider));
+  const { wallet, signer } = account;
   const arena = new Contract(config.arena, ARENA_ABI, provider);
   await restockSponsor({
     runner: signer,
@@ -174,6 +187,31 @@ async function stockSponsoredMachine() {
     relayer: await nodeRelayer(rpcUrl),
     machineId: SPONSORED_MACHINE_ID,
   });
+}
+
+/** The sponsor as a user of Yield Catcher, or null when the machine or the key is not set up. */
+async function catcherAccount() {
+  const catcher = process.env.NEXT_PUBLIC_CATCHER_ADDRESS;
+  const account = sponsor();
+  if (!catcher || !account) return null;
+  const { rpcUrl } = connect();
+  const { wallet, signer } = account;
+  const relayer = () => nodeRelayer(rpcUrl);
+  const actor: Actor = { address: wallet.address, signer, parts: await readParts(catcher, signer), relayer };
+  const readBalance = async (handle: string) =>
+    (await readPrivate(await relayer(), wallet, actor.parts.money, [handle]))[0];
+  return { actor, readBalance };
+}
+
+/** Completes the Yield Catcher sale that is waiting, if there is one. */
+export async function settleCatcher(): Promise<void> {
+  const account = await catcherAccount();
+  if (account) await settleWaiting(account.actor);
+}
+
+async function supplyCatcher() {
+  const account = await catcherAccount();
+  if (account) await supplyMachine(account);
 }
 
 async function upkeep() {
@@ -187,6 +225,8 @@ async function upkeep() {
 
   // Before the house signs in, so that a house with nothing left for fees can still be rescued.
   await step("fees", topUpGas);
+  // Before the matches too: it needs only the sponsor, and a waiting sale holds up everyone at that machine.
+  await step("yield catcher", supplyCatcher);
   const ready = await getHouse();
   if (!ready) return;
   await step("coins", ready.topUpCoins);

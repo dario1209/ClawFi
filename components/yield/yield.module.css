@@ -1,0 +1,1444 @@
+.game {
+  width: min(1020px, 100%);
+  margin: 0 auto;
+  padding: 0 clamp(8px, 2vw, 24px) 40px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 0 8px 10px;
+}
+
+.head h1 {
+  margin: 0;
+  color: var(--ink-deep);
+  font-family: var(--font-display), serif;
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1;
+}
+
+.head p {
+  margin: 4px 0 0;
+}
+
+.wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+
+.wallet > span {
+  padding: 6px 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.banner {
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0 auto 10px;
+  padding: 6px 14px;
+  border: 1px dashed var(--brass);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.status {
+  position: fixed;
+  z-index: 20;
+  bottom: 108px;
+  left: 50%;
+  width: max-content;
+  max-width: min(92vw, 560px);
+  margin: 0;
+  padding: 10px 20px;
+  background: var(--ink-deep);
+  color: #fff;
+  border-radius: 24px;
+  box-shadow: 0 8px 24px rgb(22 35 58 / 0.25);
+  font-weight: 700;
+  text-align: center;
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.3s,
+    translate 0.3s;
+}
+
+.status[data-show="true"] {
+  opacity: 1;
+}
+
+/* An emptied message goes at once, so no blank bubble lingers. */
+.status[data-show="false"] {
+  transition: none;
+}
+
+.status[data-good="false"] {
+  background: #8f3226;
+}
+
+.machine {
+  position: relative;
+}
+
+/* ───── The yard ───── */
+
+.glass {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 16 / 10.6;
+  /* The whole yard and its menu stay on a laptop screen. */
+  max-height: max(500px, calc(100svh - 310px));
+  container-type: size;
+  border: 3px solid #c9a98a;
+  border-radius: 34% 34% 28px 28px / 22% 22% 28px 28px;
+  background: #fdf6f1;
+  box-shadow: 0 18px 50px rgb(59 85 120 / 0.18);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-position: center bottom;
+  background-size: cover;
+  opacity: 0.62;
+}
+
+/* The painted floor the bears lounge on. */
+.glass::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -10%;
+  right: -10%;
+  bottom: -14%;
+  height: 52%;
+  border-radius: 50% 50% 0 0;
+  background: radial-gradient(closest-side, rgb(255 244 233 / 0.98) 62%, rgb(255 236 224 / 0));
+}
+
+.dome {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 27%;
+  object-fit: cover;
+  object-position: center 12%;
+  opacity: 0.85;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.column {
+  position: absolute;
+  z-index: -1;
+  top: 20%;
+  left: 0.6%;
+  height: 66%;
+  opacity: 0.9;
+}
+
+.column + .column {
+  left: auto;
+  right: 0.6%;
+  scale: -1 1;
+}
+
+.rail {
+  position: absolute;
+  top: 13%;
+  left: 4%;
+  right: 4%;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  margin: 0;
+  padding: 0;
+  border-top: 0.7cqw solid #c29a78;
+  border-radius: 6px 6px 0 0;
+  list-style: none;
+}
+
+.slot {
+  display: flex;
+  justify-content: center;
+}
+
+.clawButton,
+.free {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transform-origin: top center;
+}
+
+.clawButton {
+  animation: sway 6s ease-in-out infinite;
+}
+
+.clawButton svg {
+  width: 96%;
+  margin-top: -1px;
+  transition: translate 0.2s;
+}
+
+.clawButton:hover svg {
+  translate: 0 6px;
+}
+
+.cord {
+  display: block;
+  width: 2px;
+  height: 5cqh;
+  background: #b9916f;
+}
+
+/* The claws hang at different heights, as they would in a real machine. */
+.slot:nth-child(3n + 2) .cord {
+  height: 9cqh;
+}
+
+.slot:nth-child(3n) .cord {
+  height: 2.5cqh;
+}
+
+.glass[data-checking="true"] .clawButton {
+  animation: chatter 0.4s ease-in-out infinite;
+}
+
+.clawButton[data-mine="true"] svg {
+  filter: drop-shadow(0 0 10px #ffc45c) drop-shadow(0 0 3px #ffc45c) !important;
+}
+
+.percent {
+  font-weight: 800;
+  font-size: max(11px, 1.45cqw);
+  white-space: nowrap;
+}
+
+.clawButton[data-mine="true"] .percent {
+  padding: 1px 8px;
+  background: #fff1d2;
+  border-radius: 999px;
+  color: #7a4f00;
+}
+
+.risk {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #e8e4df;
+  color: #4b4640;
+  font-size: max(9px, 1.05cqw);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.risk[data-risk="1"] {
+  background: #dcefdc;
+  color: #24612c;
+}
+
+.risk[data-risk="2"] {
+  background: #fdeac2;
+  color: #785003;
+}
+
+.risk[data-risk="3"] {
+  background: #f9d8d4;
+  color: #8f2b22;
+}
+
+.lasting {
+  display: block;
+  width: 70%;
+  height: 4px;
+  margin-top: 4px;
+  overflow: hidden;
+  background: #eaded2;
+  border-radius: 4px;
+}
+
+.lasting span {
+  display: block;
+  height: 100%;
+  background: #e8a53a;
+}
+
+.ring {
+  display: grid;
+  place-items: center;
+  width: 64%;
+  aspect-ratio: 1;
+  border: 2px dashed #a8a0b4;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.55);
+  font-size: max(14px, 2.2cqw);
+  animation: beckon 3.4s ease-in-out infinite;
+}
+
+.yard {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.spot {
+  position: absolute;
+  pointer-events: auto;
+}
+
+/* Five places at different depths: the farther ones are smaller and higher. */
+.spot[data-color="0"] {
+  left: 6%;
+  bottom: 8%;
+  width: 19%;
+}
+
+.spot[data-color="1"] {
+  left: 24%;
+  bottom: 23%;
+  width: 15%;
+}
+
+.spot[data-color="2"] {
+  left: 40%;
+  bottom: 4%;
+  width: 20%;
+}
+
+.spot[data-color="3"] {
+  left: 61%;
+  bottom: 22%;
+  width: 15%;
+}
+
+.spot[data-color="4"] {
+  left: 74%;
+  bottom: 9%;
+  width: 19%;
+}
+
+.spot[data-color="1"],
+.spot[data-color="3"] {
+  z-index: 0;
+}
+
+.spot[data-color="0"],
+.spot[data-color="2"],
+.spot[data-color="4"] {
+  z-index: 1;
+}
+
+.seat {
+  position: absolute;
+  z-index: -1;
+  left: -14%;
+  bottom: -6%;
+  width: 128%;
+  filter: drop-shadow(0 5px 7px rgb(59 85 120 / 0.3)) saturate(1.4);
+}
+
+.bearButton,
+.emptySpot {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.drop {
+  display: block;
+  animation: drop-in 0.8s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  transition: scale 0.2s;
+  transform-origin: bottom center;
+}
+
+.bearButton:hover .drop {
+  scale: 1.05;
+}
+
+.bearButton[data-checking="true"] .drop {
+  filter: drop-shadow(0 0 14px #ffd36b);
+}
+
+/* A paper price tag, hung on a thread. */
+.tag {
+  position: absolute;
+  right: -4%;
+  bottom: 2%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 9px 5px;
+  background: #fffdf8;
+  border: 1px solid #d9c3ac;
+  border-radius: 8px;
+  box-shadow: 0 3px 8px rgb(59 85 120 / 0.16);
+  line-height: 1.2;
+  rotate: 5deg;
+  transform-origin: top center;
+  animation: tag-swing 5s ease-in-out infinite;
+}
+
+.tag::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 1px;
+  height: 14px;
+  background: #b9916f;
+}
+
+.tag strong {
+  font-family: var(--font-display), serif;
+  font-size: max(15px, 2.2cqw);
+}
+
+.tag em {
+  font-size: max(11px, 1.2cqw);
+  font-weight: 800;
+}
+
+.tag small {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.emptySpot {
+  aspect-ratio: 280 / 306;
+  display: grid;
+  place-items: end center;
+}
+
+.emptySpot span {
+  margin-bottom: 14%;
+  padding: 4px 10px;
+  border: 1.5px dashed #a8a0b4;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.7);
+  font-size: max(10px, 1.1cqw);
+  opacity: 0.75;
+}
+
+.emptySpot:hover span,
+.emptySpot:focus-visible span {
+  opacity: 1;
+}
+
+.checking {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  margin: 0;
+  padding: 3px 14px;
+  background: rgb(255 253 248 / 0.92);
+  border: 1px solid #d9c3ac;
+  border-radius: 999px;
+  font-size: max(11px, 1.3cqw);
+  font-weight: 800;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+/* ───── The claw going for a bear ───── */
+
+.overlay {
+  position: absolute;
+  inset: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lunge,
+.lungeBear,
+.lungeClaw {
+  position: absolute;
+}
+
+.lunge {
+  inset: 0;
+}
+
+.lungeClaw {
+  animation: lunge-miss 2.8s ease-in-out forwards;
+}
+
+.lungeBear {
+  animation: nudge 2.8s ease-in-out forwards;
+}
+
+.lunge[data-caught="true"] .lungeClaw {
+  animation-name: lunge-catch;
+}
+
+.lunge[data-caught="true"] .lungeBear {
+  animation-name: carried;
+}
+
+/* ───── The menu ───── */
+
+.dock {
+  position: sticky;
+  bottom: 10px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  gap: clamp(2px, 1.6vw, 20px);
+  width: max-content;
+  max-width: 100%;
+  margin: 14px auto 0;
+  padding: 8px clamp(8px, 2vw, 22px);
+  background: rgb(255 253 248 / 0.95);
+  border: 2px solid #c9a98a;
+  border-radius: 999px;
+  box-shadow: 0 10px 30px rgb(59 85 120 / 0.22);
+}
+
+.dock button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: clamp(56px, 15vw, 86px);
+  padding: 2px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(0.68rem, 2.6vw, 0.85rem);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.dock button > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #f8ece3;
+  transition: translate 0.2s;
+}
+
+.dock button:hover:not(:disabled) > span {
+  translate: 0 -4px;
+}
+
+.dock button[aria-current="page"] > span {
+  background: #fddcc6;
+  box-shadow: inset 0 0 0 2px var(--coral);
+}
+
+.dock img {
+  max-width: 34px;
+  max-height: 36px;
+}
+
+.dock b {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  border-radius: 999px;
+  background: var(--coral);
+  color: var(--ink-deep);
+  font-size: 0.75rem;
+  line-height: 18px;
+}
+
+.dock button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+.how {
+  margin: 12px 8px 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.how summary {
+  width: max-content;
+  margin: 0 auto;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.how p {
+  max-width: 34rem;
+  margin: 10px auto 0;
+}
+
+/* ───── Cards ───── */
+
+.sheet {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100svh - 24px);
+  padding: 0;
+  border: 2px solid #c9a98a;
+  border-radius: 26px;
+  background: #fffaf5;
+  color: var(--ink);
+  font-family: var(--font-text), system-ui, sans-serif;
+}
+
+.sheet[open] {
+  animation: rise 0.35s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.sheet::backdrop {
+  background: rgb(22 35 58 / 0.35);
+}
+
+.sheetBody {
+  position: relative;
+  padding: 20px;
+}
+
+.sheetBody h2 {
+  margin: 0 32px 12px;
+  color: var(--ink-deep);
+  font-family: var(--font-display), serif;
+  font-size: 1.7rem;
+  text-align: center;
+}
+
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.form p {
+  margin: 0;
+}
+
+.form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form legend,
+.form label > span:first-child {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.preview {
+  width: 90px;
+  margin: 0 auto;
+  transform-origin: top center;
+  animation: sway 5s ease-in-out infinite;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.offers {
+  display: grid;
+  gap: 8px;
+}
+
+.choices button,
+.offers button {
+  padding: 9px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.offers button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.choices button[aria-pressed="true"],
+.offers button[aria-pressed="true"] {
+  background: var(--ink-deep);
+  border-color: var(--ink-deep);
+  color: #fff;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.field:focus-within {
+  outline: 3px solid var(--ink);
+}
+
+.field input {
+  width: 100%;
+  padding: 10px 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 1.15rem;
+}
+
+.field em {
+  font-size: 0.8rem;
+  font-style: normal;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.facts dt {
+  text-align: right;
+  opacity: 0.75;
+}
+
+.facts dd {
+  margin: 0;
+  text-align: left;
+  font-weight: 800;
+}
+
+.fine {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  opacity: 0.85;
+}
+
+.warn {
+  color: #8f3226;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.temper {
+  font-size: 0.95rem;
+}
+
+.primary,
+.secondary {
+  padding: 12px 26px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--coral);
+  color: var(--ink-deep);
+}
+
+.secondary {
+  background: #fff;
+  border-color: var(--brass);
+  color: var(--ink);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.poke {
+  width: 150px;
+  margin: 0 auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.poke span[data-poked="true"] {
+  display: block;
+  animation: squish 0.5s ease-out;
+  transform-origin: bottom center;
+}
+
+.replay {
+  position: relative;
+  height: 250px;
+}
+
+.replayBear {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 150px;
+  translate: -50% 0;
+}
+
+.replayClaw {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  width: 120px;
+  translate: -50% -20px;
+  animation: replay-miss 2.6s 0.4s ease-in-out both;
+}
+
+.replay[data-caught="true"] .replayClaw {
+  animation-name: replay-catch;
+}
+
+.replay[data-caught="true"] .replayBear {
+  animation: replay-lifted 2.6s 0.4s ease-in-out both;
+}
+
+/* ───── The player's cabinet and album ───── */
+
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.parlor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  min-height: 440px;
+  border: 3px solid #c9a98a;
+  border-radius: 40px 40px 28px 28px;
+  background-position: center;
+  background-size: cover;
+}
+
+.parlor::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(255 248 241 / 0.55), rgb(255 240 228 / 0.92) 70%);
+}
+
+.purse {
+  position: relative;
+  width: max-content;
+  margin: 12px auto auto;
+  padding: 4px 16px;
+  background: #fffdf8;
+  border: 1px solid #d9c3ac;
+  border-radius: 999px;
+  font-weight: 800;
+}
+
+.spots {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 0;
+  padding: 16px;
+  list-style: none;
+}
+
+.spots li {
+  position: relative;
+  height: 170px;
+}
+
+.spots li:nth-child(even) {
+  translate: 0 14px;
+}
+
+.place {
+  position: absolute;
+  inset: auto 4% 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 90px;
+  padding: 0;
+  background: none;
+  border: 2px dashed transparent;
+  border-radius: 50%;
+  color: inherit;
+  cursor: pointer;
+}
+
+.place:disabled {
+  cursor: default;
+}
+
+.place[data-ready="true"] {
+  border-color: var(--coral);
+  background: rgb(255 255 255 / 0.55);
+}
+
+/* Some pieces hang or stand tall behind the bear rather than under it. */
+li[data-piece="ribbon"] .place,
+li[data-piece="mobile"] .place {
+  inset: 0 4% auto;
+  align-items: flex-start;
+}
+
+li[data-piece="lamp"] .place,
+li[data-piece="joystick"] .place,
+li[data-piece="machine"] .place {
+  inset: auto auto 4px 0;
+  width: 42%;
+}
+
+.resident {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(120px, 72%);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  translate: -50% 0;
+  cursor: pointer;
+}
+
+.resident img {
+  position: absolute;
+  z-index: -1;
+  left: -20%;
+  bottom: 2px;
+  width: 140%;
+  filter: drop-shadow(0 5px 7px rgb(59 85 120 / 0.3)) saturate(1.4);
+}
+
+.resident span {
+  padding: 0 10px;
+  background: rgb(255 253 248 / 0.92);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.quiet {
+  position: relative;
+  margin: 0 0 16px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.panel {
+  padding: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  text-align: center;
+}
+
+.panel h2 {
+  margin: 0 0 6px;
+  color: var(--ink-deep);
+  font-family: var(--font-display), serif;
+  font-size: 1.6rem;
+}
+
+.patients,
+.shop,
+.keepsakes,
+.looks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.patients li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  padding: 12px;
+  background: #fdf6f1;
+  border-radius: 20px;
+}
+
+.patients p {
+  margin: 0;
+}
+
+.patient {
+  width: 120px;
+}
+
+.nameField {
+  width: 100%;
+  padding: 6px 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.shop li,
+.keepsakes li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 130px;
+  font-size: 0.85rem;
+}
+
+.shopArt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 90px;
+  height: 80px;
+}
+
+.shop button {
+  padding: 5px 16px;
+  background: #fff;
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.shop button[aria-pressed="true"] {
+  background: var(--coral);
+  color: var(--ink-deep);
+}
+
+.shop button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.keepsakes small {
+  opacity: 0.7;
+}
+
+.album {
+  width: 100%;
+  max-width: 560px;
+  margin: 8px auto 0;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.album tbody th {
+  text-transform: capitalize;
+}
+
+.album td {
+  width: 27%;
+  padding: 4px;
+}
+
+.album td svg {
+  width: 46px;
+  margin: 0 auto;
+}
+
+.album td[data-found="false"] svg {
+  filter: grayscale(1) !important;
+  opacity: 0.22;
+}
+
+.album td span {
+  display: block;
+  opacity: 0.7;
+  text-transform: none;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.looks button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 120px;
+  padding: 10px;
+  background: #fdf6f1;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.looks button svg {
+  width: 70px;
+}
+
+.looks button[aria-pressed="true"] {
+  border-color: var(--coral);
+}
+
+.looks button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.record {
+  margin: 8px auto 0;
+  border-collapse: collapse;
+}
+
+.record th,
+.record td {
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.soldList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    rotate: -2.5deg;
+  }
+  50% {
+    rotate: 2.5deg;
+  }
+}
+
+@keyframes chatter {
+  0%,
+  100% {
+    rotate: -3deg;
+  }
+  50% {
+    rotate: 3deg;
+  }
+}
+
+@keyframes beckon {
+  50% {
+    scale: 1.1;
+  }
+}
+
+@keyframes drop-in {
+  from {
+    translate: 0 -40cqh;
+    opacity: 0;
+  }
+}
+
+@keyframes tag-swing {
+  50% {
+    rotate: -4deg;
+  }
+}
+
+@keyframes rise {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
+}
+
+@keyframes squish {
+  30% {
+    scale: 1.12 0.86;
+  }
+  60% {
+    scale: 0.93 1.08;
+  }
+}
+
+/* Down to the bear, close, and either back with it or back empty. */
+@keyframes lunge-miss {
+  35%,
+  50% {
+    translate: var(--dx) var(--dy);
+  }
+  62% {
+    translate: var(--dx) calc(var(--dy) - 24px);
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes lunge-catch {
+  35%,
+  50% {
+    translate: var(--dx) var(--dy);
+  }
+  100% {
+    translate: 0 -40cqh;
+  }
+}
+
+@keyframes nudge {
+  0%,
+  40%,
+  100% {
+    scale: 1;
+  }
+  48% {
+    scale: 1.06 0.92;
+  }
+  56% {
+    scale: 0.97 1.04;
+  }
+}
+
+/* The caught bear goes up with the claw, by the same distance. */
+@keyframes carried {
+  0%,
+  50% {
+    translate: 0 0;
+  }
+  100% {
+    translate: calc(var(--dx) * -1) calc((var(--dy) + 40cqh) * -1);
+  }
+}
+
+@keyframes replay-miss {
+  40%,
+  55% {
+    translate: -50% 70px;
+  }
+  100% {
+    translate: -50% -20px;
+  }
+}
+
+@keyframes replay-catch {
+  40%,
+  55% {
+    translate: -50% 70px;
+  }
+  100% {
+    translate: -50% -60px;
+  }
+}
+
+@keyframes replay-lifted {
+  0%,
+  55% {
+    translate: -50% 0;
+  }
+  100% {
+    translate: -50% -130px;
+  }
+}
+
+/* On a phone the glass stands tall: claws on two rails, bears below in two rows. */
+@media (max-width: 700px) {
+  /* On a phone the header is kept short so the whole yard fits above the menu. */
+  .head h1 {
+    font-size: 1.8rem;
+  }
+
+  .head h1 + p {
+    display: none;
+  }
+
+  .head {
+    padding-bottom: 6px;
+  }
+
+  .wallet {
+    gap: 6px;
+    font-size: 0.82rem;
+  }
+
+  .banner {
+    padding: 2px 12px;
+    font-size: 0.72rem;
+  }
+
+  .glass {
+    aspect-ratio: auto;
+    height: max(480px, calc(100svh - 332px));
+    max-height: 640px;
+    border-radius: 30% 30% 24px 24px / 14% 14% 24px 24px;
+  }
+
+  .dome {
+    height: 18%;
+  }
+
+  .column {
+    display: none;
+  }
+
+  .rail {
+    top: 9%;
+    grid-template-columns: repeat(5, 1fr);
+    row-gap: 4px;
+  }
+
+  .slot:nth-child(n + 6) {
+    border-top: 2px solid #c29a78;
+  }
+
+  .cord,
+  .slot:nth-child(3n + 2) .cord {
+    height: 2cqh;
+  }
+
+  .percent {
+    font-size: 11px;
+  }
+
+  .spot[data-color] {
+    width: 28%;
+  }
+
+  .spot[data-color="0"] {
+    left: 3%;
+    bottom: 23%;
+  }
+
+  .spot[data-color="1"] {
+    left: 36%;
+    bottom: 28%;
+  }
+
+  .spot[data-color="2"] {
+    left: 69%;
+    bottom: 23%;
+  }
+
+  .spot[data-color="3"] {
+    left: 18%;
+    bottom: 2%;
+  }
+
+  .spot[data-color="4"] {
+    left: 54%;
+    bottom: 2%;
+  }
+
+  .spots {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clawButton,
+  .ring,
+  .drop,
+  .tag,
+  .preview,
+  .sheet[open],
+  .poke span,
+  .glass[data-checking="true"] .clawButton {
+    animation: none !important;
+  }
+
+  .lungeClaw,
+  .lungeBear,
+  .replayClaw,
+  .replay[data-caught="true"] .replayBear {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+  }
+}

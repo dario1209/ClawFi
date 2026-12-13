@@ -60,8 +60,12 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         address depositor;
         uint8 positionType;
         uint8 color; // 0 to 4, only to tell bears apart
+        uint8 risk; // as it was when the bear arrived
         BearStatus status;
+        uint48 arrivedAt;
+        uint64 worth; // what the position was worth when it sold
         uint256 positionId;
+        uint256 clawId; // the claw that caught it, once sold
         euint8 minimum;
         euint64 price; // once sold
     }
@@ -115,6 +119,10 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     mapping(uint256 matchId => Comparison comparison) private _matches;
     mapping(uint8 slot => uint256 clawId) private _slots;
     uint256[5] private _colors;
+    // Each player's own history, so it can be read without searching past events.
+    mapping(address player => uint256[] clawIds) private _clawsOf;
+    mapping(address depositor => uint256[] bearIds) private _depositsOf;
+    mapping(address buyer => uint256[] bearIds) private _caughtBy;
 
     // ───────────────────────────── Events ────────────────────────────
 
@@ -209,6 +217,7 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         uint8 slot = _freeSlot();
         clawId = ++clawCount;
         _slots[slot] = clawId;
+        _clawsOf[msg.sender].push(clawId);
 
         ClawOffer storage claw = _claws[clawId];
         claw.owner = msg.sender;
@@ -259,8 +268,11 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         bear.depositor = msg.sender;
         bear.positionType = positionType;
         bear.color = color;
+        bear.risk = risk;
         bear.status = BearStatus.Waiting;
+        bear.arrivedAt = uint48(block.timestamp);
         bear.positionId = positionId;
+        _depositsOf[msg.sender].push(bearId);
         bear.minimum = FHE.max(FHE.fromExternal(minimum, inputProof), MIN_PERCENT);
         FHE.allowThis(bear.minimum);
         FHE.allow(bear.minimum, msg.sender);
@@ -329,6 +341,8 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
             emit SaleCalledOff(matchId, bearId);
         } else {
             uint256 clawId = comparison.clawIds[winner - 1];
+            bear.clawId = clawId;
+            _caughtBy[_claws[clawId].owner].push(bearId);
             emit Caught(matchId, bearId, clawId, _claws[clawId].owner);
             _sell(bear, _claws[clawId], comparison.worth);
         }
@@ -367,6 +381,21 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         for (uint8 i = 0; i < clawSlots; i++) {
             clawIds[i] = _slots[i + 1];
         }
+    }
+
+    /// @notice Every claw a player has set, oldest first.
+    function clawsOf(address player) external view returns (uint256[] memory) {
+        return _clawsOf[player];
+    }
+
+    /// @notice Every bear a depositor has put in, oldest first.
+    function depositsOf(address depositor) external view returns (uint256[] memory) {
+        return _depositsOf[depositor];
+    }
+
+    /// @notice Every bear a buyer has caught, oldest first.
+    function caughtBy(address buyer) external view returns (uint256[] memory) {
+        return _caughtBy[buyer];
     }
 
     /// @notice The bear waiting in each color, or 0.
@@ -534,6 +563,7 @@ contract YieldCatcher is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         uint64 fee = onePercent * FEE_PERCENT;
 
         bear.status = BearStatus.Sold;
+        bear.worth = worth;
         bear.price = price;
         FHE.allowThis(price);
         FHE.allow(price, buyer);
