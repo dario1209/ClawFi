@@ -2,7 +2,7 @@
 
 A two-player confidential claw machine on the Zama Protocol. Two claws reach into one painted machine. Each player
 secretly picks a bear, splits their strength between grip and a steady hand, and on the Wager machine sets a secret
-wager. Nobody, not the opponent, not the server and not the chain, sees any of it. Only the winner and the caught bear
+wager in CLAW, ZAMA, USDC, USDT or WETH. Nobody, not the opponent, not the server and not the chain, sees any of it. Only the winner and the caught bear
 are ever revealed.
 
 Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet, nothing to install.
@@ -11,7 +11,7 @@ Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet,
 
 | | Wager machine | Sponsored machine |
 |---|---|---|
-| Stake | A secret wager in CLAW | A fixed entry of 10 CLAW |
+| Stake | A secret wager in CLAW, ZAMA, USDC, USDT or WETH | A fixed entry of 10 CLAW |
 | Winner gets | The pot: twice the smaller wager | The hidden prize behind the bear they caught |
 | Loser gets | Back whatever they wagered above the smaller wager | Nothing |
 | Draw | Both wagers return | Bears stay in the machine |
@@ -21,6 +21,8 @@ Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet,
 - **Strength.** 100 points between grip (the chance of holding the bear) and a steady hand (who grabs first when both
   reach for the same bear).
 - **Winning.** The higher kind of bear wins. Equal kinds, or two empty claws, is a draw.
+- **Tokens.** On the Wager machine you choose what to play with, and only meet challenges made in the same token.
+  Autoplay and the Sponsored machine use CLAW.
 - **Opponents.** A real player if one is waiting or has just been playing, otherwise the house, a computer player
   that keeps challenges ready. If a live match cannot be played at all, a practice match still runs in your browser.
 - **Autoplay.** Your agent can keep playing while you are away, in its own style, within a total you set.
@@ -91,7 +93,7 @@ In [`contracts/contracts`](contracts/contracts).
 
 | Contract | What it does |
 |---|---|
-| `ClawArena` | The machines, matches, encrypted resolution, payouts, public records and autoplay limits |
+| `ClawArena` | The machines, the tokens that can be wagered, matches, encrypted resolution, payouts, public records and autoplay limits |
 | `Claw` | CLAW, a confidential (ERC-7984) token with a daily starter claim, which the house may repeat when low |
 | `AgentRegistry` | Agent identities (ERC-721) with an owner, an optional operator and an encrypted strategy |
 | `PrizeVault` | Holds the encrypted prize behind each Sponsored bear and splits entry fees 60/30/10 |
@@ -100,7 +102,8 @@ In [`contracts/contracts`](contracts/contracts).
 | `mocks/` | The test asset and vault behind the prizes |
 
 The arena's owner can add machines and name the vault once. It has no path to player funds. The arena may move a
-player's CLAW without a separate approval, and only does so for a call made by that player, by the operator they set
+player's CLAW without a separate approval. Another token needs the player to name the arena as its operator first,
+which the app does for them. Either way the arena only moves funds for a call made by that player, by the operator they set
 for their agent, or by their autoplay account within its limits.
 
 ## The app

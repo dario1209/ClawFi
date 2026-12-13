@@ -83,7 +83,7 @@ describe("PrizeVault and the Sponsored machine", function () {
     coin = (await (await ethers.getContractFactory("Claw")).deploy()) as Claw;
     arena = (await (
       await ethers.getContractFactory("ClawArena")
-    ).deploy(await registry.getAddress(), await coin.getAddress(), DECRYPT_TIMEOUT)) as ClawArena;
+    ).deploy(await registry.getAddress(), await coin.getAddress(), [], DECRYPT_TIMEOUT)) as ClawArena;
     arenaAddress = await arena.getAddress();
     coinAddress = await coin.getAddress();
     await coin.setArena(arenaAddress);
@@ -429,7 +429,7 @@ describe("PrizeVault and the Sponsored machine", function () {
       // A fee that does not divide by ten: 2 players x 7 base units = 14 units. Tenth 1, protocol 3, depositor 10.
       const oddArena = (await (
         await ethers.getContractFactory("ClawArena")
-      ).deploy(await registry.getAddress(), coinAddress, DECRYPT_TIMEOUT)) as ClawArena;
+      ).deploy(await registry.getAddress(), coinAddress, [], DECRYPT_TIMEOUT)) as ClawArena;
       const oddVault = (await (
         await ethers.getContractFactory("PrizeVault")
       ).deploy(
@@ -494,7 +494,7 @@ describe("PrizeVault and the Sponsored machine", function () {
         .encrypt();
       const [wager, slot, grip, precision] = staked.handles;
       await expect(
-        arena.connect(alice).open(VAULT_MACHINE, aliceAgent, wager, { slot, grip, precision }, staked.inputProof),
+        arena.connect(alice).open(VAULT_MACHINE, aliceAgent, 0, wager, { slot, grip, precision }, staked.inputProof),
       ).to.be.revertedWithCustomError(arena, "WrongPrizeType");
       await expect(arena.connect(alice).openVault(0, aliceAgent, s.move, s.proof)).to.be.revertedWithCustomError(
         arena,
@@ -532,7 +532,7 @@ describe("PrizeVault and the Sponsored machine", function () {
 
       const fresh = (await (
         await ethers.getContractFactory("ClawArena")
-      ).deploy(await registry.getAddress(), coinAddress, DECRYPT_TIMEOUT)) as ClawArena;
+      ).deploy(await registry.getAddress(), coinAddress, [], DECRYPT_TIMEOUT)) as ClawArena;
       await expect(fresh.setPrizeVault(vaultAddress)).to.be.revertedWithCustomError(fresh, "InvalidPrizeVault");
       await expect(fresh.connect(alice).setPrizeVault(vaultAddress)).to.be.revertedWithCustomError(
         fresh,

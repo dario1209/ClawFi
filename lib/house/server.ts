@@ -6,21 +6,24 @@ import { readFunding } from "../chain/funding";
 import { readPrivate, type PrivateReader } from "../chain/private";
 import { QueuedSigner } from "../chain/signer";
 import { opponentMove } from "../game/practice";
+import { drip, readBalances } from "../faucet/chain";
 import { createProvider } from "../guest/chain";
 import { CLAIM_COOLDOWN } from "../guest/onboard";
 import { ethersArena, readFresh, send, SPONSORED_MACHINE_ID, WAGER_MACHINE_ID } from "../match/arena";
-import { COIN_UNIT, WAGERS } from "../match/live";
 import type { Relayer } from "../match/relayer";
+import { allowArena, readStakeTokens, TOKEN_UNIT, toUnits, wagerOptions } from "../match/tokens";
 import { playAutoplayRound } from "./autoplay";
 import { restockSponsor } from "./sponsor";
 import { answerChallenge, restockPool, sweep, type HouseDeps } from "./turn";
 
 /** The house matches the biggest wager on offer, so a player's wager is always met in full. */
-const HOUSE_WAGER = BigInt(Math.max(...WAGERS)) * COIN_UNIT;
-/** How many challenges the house keeps waiting on each machine. */
+const houseWager = (name: string) => toUnits(Math.max(...wagerOptions(name)));
+/** How many challenges the house keeps waiting on each machine, in CLAW. */
 const POOL = { [WAGER_MACHINE_ID]: 3, [SPONSORED_MACHINE_ID]: 2 };
+/** And how many in each of the other tokens. */
+const TOKEN_POOL = 1;
 /** The house collects more CLAW when it holds less than this. */
-const HOUSE_RESERVE = 500n * COIN_UNIT;
+const HOUSE_RESERVE = 500n * TOKEN_UNIT;
 /** The house and the sponsor send far more than a player, so they are kept at this many times a player's minimum. */
 const SERVER_FLOAT = 20n;
 
@@ -64,13 +67,16 @@ async function openHouse(key: string) {
   }
 
   const instance = await nodeRelayer(rpcUrl);
+  const tokens = await readStakeTokens(config.arena, provider);
+  const approve = (token: number) => allowArena(signer, tokens[token].address, wallet.address, config.arena);
   const deps: HouseDeps = {
     address: wallet.address,
     agentId,
     arenaAddress: config.arena,
     arena: ethersArena(signer, config.arena),
     relayer: instance,
-    wager: HOUSE_WAGER,
+    wager: (token) => houseWager(tokens[token].name),
+    approve,
     pickMove: opponentMove,
   };
 
@@ -82,6 +88,16 @@ async function openHouse(key: string) {
     const named = ((await coin.house()) as string).toLowerCase() === wallet.address.toLowerCase();
     if (!named && Date.now() / 1000 < Number(await coin.lastClaim(wallet.address)) + CLAIM_COOLDOWN + 60) return;
     await send(signer, () => coin.claim());
+  }
+
+  /** Fills up from the faucet when any other token is down to its last few matches. */
+  async function topUpTokens() {
+    const faucet = process.env.NEXT_PUBLIC_FAUCET_ADDRESS;
+    const others = tokens.slice(1);
+    if (!faucet || others.length === 0) return;
+    const held = await readBalances(instance, wallet, provider, others);
+    if (others.every((token, i) => held[i] >= houseWager(token.name) * 4n)) return;
+    await drip(faucet, signer, wallet.address);
   }
 
   const arena = new Contract(config.arena, ARENA_ABI, signer);
@@ -106,7 +122,7 @@ async function openHouse(key: string) {
       readPrivate: (handles) => readPrivate(instance, wallet, config.arena, handles),
     });
 
-  return { deps, topUpCoins, autoplay };
+  return { deps, tokens, topUpCoins, topUpTokens, autoplay };
 }
 
 let house: ReturnType<typeof openHouse> | null = null;
@@ -175,7 +191,12 @@ async function upkeep() {
   if (!ready) return;
   await step("coins", ready.topUpCoins);
   await step("payouts", () => sweep(ready.deps));
+  await step("tokens", ready.topUpTokens);
   await step("wager challenges", () => restockPool(ready.deps, WAGER_MACHINE_ID, POOL[WAGER_MACHINE_ID]));
+  // One step each, so a token that fails does not hold up the others.
+  for (const { index, name } of ready.tokens.slice(1)) {
+    await step(`${name} challenges`, () => restockPool(ready.deps, WAGER_MACHINE_ID, TOKEN_POOL, index));
+  }
   await step("prizes", stockSponsoredMachine);
   await step("sponsored challenges", () =>
     restockPool(ready.deps, SPONSORED_MACHINE_ID, POOL[SPONSORED_MACHINE_ID]),

@@ -21,15 +21,16 @@ export const COIN_ABI = [
 ] as const;
 
 export const ARENA_ABI = [
-  `function open(uint8 machineId, uint256 agentId, bytes32 wager, ${SEALED_MOVE}, bytes inputProof) returns (uint256)`,
+  `function open(uint8 machineId, uint256 agentId, uint8 token, bytes32 wager, ${SEALED_MOVE}, bytes inputProof) returns (uint256)`,
   `function openVault(uint8 machineId, uint256 agentId, ${SEALED_MOVE}, bytes inputProof) returns (uint256)`,
   `function answer(uint256 matchId, uint256 agentId, bytes32 wager, ${SEALED_MOVE}, bytes inputProof)`,
   `function answerVault(uint256 matchId, uint256 agentId, ${SEALED_MOVE}, bytes inputProof)`,
   "function finalize(uint256 matchId, bytes abiEncodedCleartexts, bytes decryptionProof)",
   "function cancel(uint256 matchId)",
-  "function matchInfo(uint256 matchId) view returns (tuple(uint8 machineId, uint8 status, uint8 winnerSide, uint8 caughtSlot, uint48 openedAt, uint48 deadline, uint256 agentA, uint256 agentB, address ownerA, address ownerB))",
+  "function matchInfo(uint256 matchId) view returns (tuple(uint8 machineId, uint8 status, uint8 winnerSide, uint8 caughtSlot, uint48 openedAt, uint48 deadline, uint256 agentA, uint256 agentB, address ownerA, address ownerB, uint8 token))",
   "function matchHandles(uint256 matchId) view returns (bytes32 stakeA, bytes32 stakeB, bytes32 outcome, bytes32 capturedSlot, bytes32 rollA, bytes32 rollB)",
   "function matchCount() view returns (uint256)",
+  "function tokens() view returns (address[])",
   "function openMatches(uint8 machineId) view returns (uint256[])",
   "function activeMatch(uint8 machineId) view returns (uint256)",
   "function decryptTimeout() view returns (uint48)",

@@ -164,3 +164,36 @@ describe("a live match", () => {
     expect(pending.list()).toEqual([]);
   });
 });
+
+describe("a match in another token", () => {
+  const USDC = 1;
+
+  it("allows the token, then meets only challenges made in it", async () => {
+    const approve = vi.fn(async () => {});
+    const { chain, source } = setup({ approve });
+    const inClaw = await chain.seat(HOUSE).open(0, HOUSE, sealed);
+    const inUsdc = await chain.seat(HOUSE).open(0, HOUSE, sealed, USDC);
+
+    await source.play(move, () => {}, new AbortController().signal, 10, USDC);
+    expect(approve).toHaveBeenCalledWith(USDC);
+    expect(chain.matches.get(inUsdc)?.agentB).toBe(PLAYER);
+    expect(chain.matches.get(inClaw)?.status).toBe(Status.Open);
+  });
+
+  it("posts its own challenge in that token when none is waiting", async () => {
+    const approve = vi.fn(async () => {});
+    const { chain, source } = setup({ approve });
+    await chain.seat(RIVAL).open(0, RIVAL, sealed); // a CLAW challenge is no use here
+
+    await source.play(move, () => {}, new AbortController().signal, 10, USDC);
+    expect(chain.matches.get(2n)).toMatchObject({ agentA: PLAYER, token: USDC });
+  });
+
+  it("needs no permission for CLAW", async () => {
+    const approve = vi.fn(async () => {});
+    const { play, houseChallenge } = setup({ approve });
+    await houseChallenge();
+    await play();
+    expect(approve).not.toHaveBeenCalled();
+  });
+});

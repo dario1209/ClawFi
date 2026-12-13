@@ -19,7 +19,7 @@ function setup() {
     arenaAddress: "0xarena",
     arena: chain.seat(HOUSE),
     relayer: fakeRelayer(),
-    wager: 25n,
+    wager: () => 25n,
     pickMove: () => ({ slot: 4, grip: 80, precision: 20 }),
     now: () => 100,
   };
@@ -49,7 +49,10 @@ describe("the house", () => {
     await chain.seat(PLAYER).open(0, PLAYER, entry);
     expect(await restockPool(deps, 0, 3)).toBe(3);
     expect(await restockPool(deps, 0, 3)).toBe(0);
-    expect(chain.calls.filter((c) => c === "open:2")).toHaveLength(3);
+    // Each token keeps its own count.
+    expect(await restockPool(deps, 0, 1, 2)).toBe(1);
+    expect(await restockPool(deps, 0, 1, 2)).toBe(0);
+    expect(chain.calls.filter((c) => c === "open:2")).toHaveLength(4);
   });
 
   it("posts nothing on a machine with empty bears", async () => {

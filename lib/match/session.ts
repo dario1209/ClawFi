@@ -1,15 +1,20 @@
+import { Contract, isAddress, ZeroHash } from "ethers";
+import { COIN_ABI } from "../chain/abi";
 import { readChainConfig } from "../chain/config";
+import { readPrivate } from "../chain/private";
 import { QueuedSigner } from "../chain/signer";
-import type { GameSource } from "../game/source";
+import type { GameSource, Stakes } from "../game/source";
+import { drip } from "../faucet/chain";
 import { createProvider } from "../guest/chain";
 import { requestGuestSetup } from "../guest/client";
 import { readFunding } from "../chain/funding";
 import { browserStore } from "../guest/storage";
 import { loadOrCreateGuest } from "../guest/wallet";
-import { ethersArena } from "./arena";
+import { ethersArena, WAGER_MACHINE_ID } from "./arena";
 import { browserRelayer } from "./browser";
 import { createLiveSource } from "./live";
 import { pendingMatches } from "./pending";
+import { allowArena, readStakeTokens, TOKEN_UNIT, wagerOptions, type StakeToken } from "./tokens";
 
 async function post(path: string, body?: unknown): Promise<Response> {
   const response = await fetch(path, {
@@ -66,6 +71,58 @@ export function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return turn;
 }
 
+/** Fixed at build time, like the rest of the public configuration. */
+const FAUCET = process.env.NEXT_PUBLIC_FAUCET_ADDRESS;
+
+let stakeTokens: Promise<StakeToken[]> | null = null;
+function readTokens(): Promise<StakeToken[]> {
+  const { config, provider } = browserAccount();
+  return (stakeTokens ??= readStakeTokens(config.arena, provider).catch((error) => {
+    stakeTokens = null;
+    throw error;
+  }));
+}
+
+const allowed = new Map<number, Promise<void>>();
+/** Lets the arena move a token, once. */
+function allow(token: number): Promise<void> {
+  let done = allowed.get(token);
+  if (!done) {
+    const { config, signer, wallet } = browserAccount();
+    done = (async () => {
+      await ensureFunds();
+      await allowArena(signer, (await readTokens())[token].address, wallet.address, config.arena);
+    })().catch((error) => {
+      allowed.delete(token);
+      throw error;
+    });
+    allowed.set(token, done);
+  }
+  return done;
+}
+
+const stakes: Stakes = {
+  list: async () =>
+    (await readTokens()).map(({ index, name }) => ({ index, name, wagers: wagerOptions(name) })),
+  balance: async (token) => {
+    const { config, provider, wallet } = browserAccount();
+    const { address } = (await readTokens())[token];
+    const handle = (await new Contract(address, COIN_ABI, provider).confidentialBalanceOf(wallet.address)) as string;
+    if (handle === ZeroHash) return 0;
+    const [held] = await readPrivate(await browserRelayer(config.rpcUrl), wallet, address, [handle]);
+    return Number(held) / Number(TOKEN_UNIT);
+  },
+  topUp:
+    FAUCET && isAddress(FAUCET)
+      ? () =>
+          inTurn(async () => {
+            const { signer, wallet } = browserAccount();
+            await ensureFunds();
+            await drip(FAUCET, signer, wallet.address);
+          })
+      : undefined,
+};
+
 const sources = new Map<string, GameSource>();
 
 /** The live match source for this browser's guest account, once that account is set up. */
@@ -80,11 +137,12 @@ function oneAtATime(source: GameSource): GameSource {
   return {
     kind: source.kind,
     prepare: source.prepare,
+    stakes: source.stakes,
     tidy: () => inTurn(async () => source.tidy?.()),
-    play: (move, onProgress, signal, wager) =>
+    play: (move, onProgress, signal, wager, token) =>
       inTurn(() => {
         signal.throwIfAborted();
-        return source.play(move, onProgress, signal, wager);
+        return source.play(move, onProgress, signal, wager, token);
       }),
   };
 }
@@ -108,6 +166,7 @@ function openSource(agentId: bigint, machineId: number): GameSource {
       house = await readHouseAddress();
       await ensureFunds();
     },
+    approve: allow,
     house: {
       get address() {
         return house;
@@ -116,5 +175,5 @@ function openSource(agentId: bigint, machineId: number): GameSource {
       restock: () => void post("/api/keeper").catch((error) => console.warn("restock later", error)),
     },
   });
-  return source;
+  return machineId === WAGER_MACHINE_ID ? { ...source, stakes } : source;
 }

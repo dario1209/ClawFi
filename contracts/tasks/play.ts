@@ -131,7 +131,7 @@ task("play-match", "Plays one full match between two test players and reports wh
     const openReceipt = await step(isVault ? "openVault" : "open", () =>
       isVault
         ? asA.getFunction("openVault")(machineId, agents.A, a.move, a.proof)
-        : asA.getFunction("open")(machineId, agents.A, a.wager, a.move, a.proof),
+        : asA.getFunction("open")(machineId, agents.A, 0, a.wager, a.move, a.proof),
     );
     const opened = openReceipt.logs
       .map((l) => arena.interface.parseLog(l))

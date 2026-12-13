@@ -40,7 +40,7 @@ export async function readBalances(
   relayer: PrivateReader,
   wallet: Wallet,
   runner: ContractRunner,
-  tokens: FaucetToken[],
+  tokens: { address: string }[],
 ): Promise<bigint[]> {
   const handles = await Promise.all(
     tokens.map(async ({ address }) => {

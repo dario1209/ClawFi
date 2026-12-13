@@ -15,8 +15,8 @@ const PRIZE_TYPE_POT = 0;
 // (SPONSOR_ADDRESS), so the web server that restocks it never holds the owner key. Without one, the deployer does.
 const SPONSORED_ENTRY_FEE = 10_000_000;
 
-// The Zama Protocol's mock confidential tokens on the test network, from its wrappers registry, and how many of each
-// the faucet gives. Their underlying tokens can be minted by anyone.
+// The Zama Protocol's mock confidential tokens on the test network, from its wrappers registry: what a Wager match
+// can be played with besides CLAW, and how many of each the faucet gives. Their underlying tokens can be minted by anyone.
 const FAUCET_TOKENS: [name: string, wrapper: string, amount: number][] = [
   ["ZAMA", "0xf2D628d2598aF4eAF94CB76a437Ff86CA78FfbFB", 1000],
   ["USDC", "0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639", 1000],
@@ -29,12 +29,26 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deploy, execute } = hre.deployments;
 
   const registry = await deploy("AgentRegistry", { from: deployer, log: true });
-  const coin = await deploy("Claw", { from: deployer, log: true });
-  const arena = await deploy("ClawArena", {
-    from: deployer,
-    log: true,
-    args: [registry.address, coin.address, DECRYPT_TIMEOUT],
-  });
+  let coin = await deploy("Claw", { from: deployer, log: true });
+  // The other tokens a Wager match can be played with only exist on the test network.
+  const onTestNetwork = hre.network.name === "sepolia";
+  const others = onTestNetwork ? FAUCET_TOKENS.map((t) => t[1]) : [];
+  const deployArena = () =>
+    deploy("ClawArena", {
+      from: deployer,
+      log: true,
+      args: [registry.address, coin.address, others, DECRYPT_TIMEOUT],
+    });
+  let arena = await deployArena();
+
+  // CLAW names its arena once. When the arena has changed and CLAW has not, the saved CLAW still belongs to the old
+  // one, so a fresh CLAW is needed, and then an arena that stakes it.
+  const bound = await hre.deployments.read("Claw", "arena");
+  if (bound !== ZeroAddress && bound !== arena.address) {
+    await hre.deployments.delete("Claw");
+    coin = await deploy("Claw", { from: deployer, log: true });
+    arena = await deployArena();
+  }
 
   // The prize token: test vault shares (a mock ERC-4626) wrapped as a confidential ERC-7984 token.
   const asset = await deploy("MockYieldAsset", { from: deployer, log: true });
@@ -58,8 +72,7 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   if (house && (await read("Claw", "house")) === ZeroAddress) {
     await execute("Claw", { from: deployer, log: true }, "setHouse", house);
   }
-  // The faucet's tokens only exist on the test network.
-  if (hre.network.name === "sepolia") {
+  if (onTestNetwork) {
     const faucet = await deploy("TokenFaucet", {
       from: deployer,
       log: true,

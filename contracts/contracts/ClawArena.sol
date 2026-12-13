@@ -18,6 +18,9 @@ import {IPrizeVault} from "./interfaces/IPrizeVault.sol";
 ///         A match takes one transaction from each side. The first player posts a sealed challenge: their stake and
 ///         their move together. The second answers it with theirs, and the same transaction computes the result.
 ///
+///         Wager machines take CLAW or any of the other confidential tokens listed at deployment; both sides of a
+///         match play in the token its challenger chose. Vault machines and autoplay take CLAW only.
+///
 ///         Wager machine ("Pot"): each player secretly picks a wager. The pot is twice the smaller wager
 ///         and each player's excess is returned privately, so neither amount is ever revealed.
 ///
@@ -97,6 +100,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         uint8 caughtSlot; // once settled: the bear the winner caught, or 0
         uint48 openedAt;
         uint48 deadline; // for the decryption, once resolving
+        uint8 token; // what is wagered: an index into `tokens()`, 0 for CLAW
         uint256 agentA;
         uint256 agentB;
         address ownerA;
@@ -123,6 +127,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         uint256 agentB;
         address ownerA;
         address ownerB;
+        uint8 token;
     }
 
     /// @notice An agent's settled matches, counted from public results only.
@@ -148,6 +153,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     IAgentRegistry public immutable registry;
     IERC7984 public immutable stakeToken;
     uint48 public immutable decryptTimeout;
+    /// @dev CLAW first, then the other tokens that can be wagered. Fixed at deployment.
+    IERC7984[] private _tokens;
 
     /// @notice The Sponsored machines' treasury. Set once by the owner after PrizeVault is deployed.
     IPrizeVault public prizeVault;
@@ -181,6 +188,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
     // ───────────────────────────── Errors ────────────────────────────
 
+    error UnknownToken(uint8 token);
+    error ClawOnly(uint8 token);
     error UnknownMachine(uint8 machineId);
     error PrizeTypeNotSupported(PrizeType prizeType);
     error WrongPrizeType(uint8 machineId);
@@ -203,10 +212,26 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
 
     // ─────────────────────────── Constructor ─────────────────────────
 
-    constructor(IAgentRegistry registry_, IERC7984 stakeToken_, uint48 decryptTimeout_) Ownable(msg.sender) {
+    /// @param otherTokens Confidential tokens that can be wagered besides CLAW. A player lets the arena move one
+    ///        by naming it as operator on that token; CLAW needs no such step.
+    constructor(
+        IAgentRegistry registry_,
+        IERC7984 stakeToken_,
+        IERC7984[] memory otherTokens,
+        uint48 decryptTimeout_
+    ) Ownable(msg.sender) {
         registry = registry_;
         stakeToken = stakeToken_;
         decryptTimeout = decryptTimeout_;
+        _tokens.push(stakeToken_);
+        for (uint256 i = 0; i < otherTokens.length; i++) {
+            _tokens.push(otherTokens[i]);
+        }
+    }
+
+    /// @notice What can be wagered, CLAW first. A match names one by its position here.
+    function tokens() external view returns (IERC7984[] memory) {
+        return _tokens;
     }
 
     // ───────────────────────────── Machines ──────────────────────────
@@ -276,17 +301,21 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     // requested, because an ERC-7984 transfer moves 0 when the balance is too low instead of reverting.
 
     /// @notice Posts a Wager challenge: an encrypted wager and an encrypted move, in one transaction.
+    ///         `token` is the position in `tokens()` of what both sides will wager.
     function open(
         uint8 machineId,
         uint256 agentId,
+        uint8 token,
         externalEuint64 wager,
         SealedMove calldata move,
         bytes calldata inputProof
     ) external nonReentrant returns (uint256 matchId) {
         if (_machine(machineId).prizeType != PrizeType.Pot) revert WrongPrizeType(machineId);
+        if (token >= _tokens.length) revert UnknownToken(token);
         address owner = _requireAuthorized(agentId);
-        euint64 stake = _escrow(owner, FHE.fromExternal(wager, inputProof));
+        euint64 stake = _escrow(token, owner, FHE.fromExternal(wager, inputProof));
         matchId = _post(machineId, agentId, owner, stake, _lock(move, inputProof, owner));
+        _matches[matchId].token = token;
     }
 
     /// @notice Posts a Sponsored challenge and pays the entry fee. The machine must be fully stocked.
@@ -299,7 +328,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         Machine storage machine = _vaultMachine(machineId);
         if (!prizeVault.isReady(machineId)) revert MachineNotStocked(machineId);
         address owner = _requireAuthorized(agentId);
-        euint64 stake = _escrow(owner, FHE.asEuint64(machine.entryFee));
+        euint64 stake = _escrow(0, owner, FHE.asEuint64(machine.entryFee));
         matchId = _post(machineId, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
@@ -314,7 +343,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         Match storage m = _openMatch(matchId, agentId);
         if (_machines[m.machineId].prizeType != PrizeType.Pot) revert WrongPrizeType(m.machineId);
         address owner = _requireAuthorized(agentId);
-        euint64 stake = _escrow(owner, FHE.fromExternal(wager, inputProof));
+        euint64 stake = _escrow(m.token, owner, FHE.fromExternal(wager, inputProof));
         _play(matchId, m, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
@@ -335,7 +364,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         if (owner == m.ownerA) revert SameOwner();
 
         activeMatch[m.machineId] = matchId;
-        euint64 stake = _escrow(owner, FHE.asEuint64(machine.entryFee));
+        euint64 stake = _escrow(0, owner, FHE.asEuint64(machine.entryFee));
         _play(matchId, m, agentId, owner, stake, _lock(move, inputProof, owner));
     }
 
@@ -410,8 +439,9 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         a.nextAt = uint48(block.timestamp) + AUTOPLAY_GAP;
         Match storage m = _openMatch(matchId, agentId);
         if (_machines[m.machineId].prizeType != PrizeType.Pot) revert WrongPrizeType(m.machineId);
+        if (m.token != 0) revert ClawOnly(m.token);
 
-        euint64 stake = _escrow(owner, FHE.min(a.perMatch, a.remaining));
+        euint64 stake = _escrow(0, owner, FHE.min(a.perMatch, a.remaining));
         a.remaining = FHE.sub(a.remaining, stake);
         _share(a.remaining, owner, msg.sender);
 
@@ -509,8 +539,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         bool answered = m.status == Status.Resolving;
         m.status = Status.Cancelled;
         if (answered && _machines[m.machineId].prizeType == PrizeType.Vault) delete activeMatch[m.machineId];
-        _send(m.ownerA, m.stakeA);
-        if (answered) _send(m.ownerB, m.stakeB);
+        _send(m.token, m.ownerA, m.stakeA);
+        if (answered) _send(m.token, m.ownerB, m.stakeB);
 
         emit MatchCancelled(matchId, reason);
     }
@@ -530,7 +560,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
                 agentA: m.agentA,
                 agentB: m.agentB,
                 ownerA: m.ownerA,
-                ownerB: m.ownerB
+                ownerB: m.ownerB,
+                token: m.token
             });
     }
 
@@ -720,18 +751,20 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     }
 
     /// @dev Pulls `amount` from `from` into escrow and returns what actually moved.
-    function _escrow(address from, euint64 amount) private returns (euint64 moved) {
-        FHE.allowTransient(amount, address(stakeToken));
-        moved = stakeToken.confidentialTransferFrom(from, address(this), amount);
+    function _escrow(uint8 token, address from, euint64 amount) private returns (euint64 moved) {
+        IERC7984 asset = _tokens[token];
+        FHE.allowTransient(amount, address(asset));
+        moved = asset.confidentialTransferFrom(from, address(this), amount);
         FHE.allowThis(moved);
         FHE.allow(moved, from);
     }
 
     /// @dev Releases escrowed funds to `to`. The recipient is public once the result is verified;
     ///      the amount stays encrypted.
-    function _send(address to, euint64 amount) private {
-        FHE.allowTransient(amount, address(stakeToken));
-        stakeToken.confidentialTransfer(to, amount);
+    function _send(uint8 token, address to, euint64 amount) private {
+        IERC7984 asset = _tokens[token];
+        FHE.allowTransient(amount, address(asset));
+        asset.confidentialTransfer(to, amount);
     }
 
     function _grant(euint8 value, address account) private {
@@ -832,17 +865,17 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     ///      A draw returns both stakes.
     function _payout(Match storage m, uint8 outcome) private {
         if (outcome == 0) {
-            _send(m.ownerA, m.stakeA);
-            _send(m.ownerB, m.stakeB);
+            _send(m.token, m.ownerA, m.stakeA);
+            _send(m.token, m.ownerB, m.stakeB);
             return;
         }
         euint64 matched = FHE.min(m.stakeA, m.stakeB);
         if (outcome == 1) {
-            _send(m.ownerA, FHE.add(m.stakeA, matched));
-            _send(m.ownerB, FHE.sub(m.stakeB, matched));
+            _send(m.token, m.ownerA, FHE.add(m.stakeA, matched));
+            _send(m.token, m.ownerB, FHE.sub(m.stakeB, matched));
         } else {
-            _send(m.ownerA, FHE.sub(m.stakeA, matched));
-            _send(m.ownerB, FHE.add(m.stakeB, matched));
+            _send(m.token, m.ownerA, FHE.sub(m.stakeA, matched));
+            _send(m.token, m.ownerB, FHE.add(m.stakeB, matched));
         }
     }
 

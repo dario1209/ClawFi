@@ -17,8 +17,10 @@ export type HouseDeps = {
   arenaAddress: string;
   arena: Arena;
   relayer: Relayer;
-  /** The house's wager, in the stake token's base units. */
-  wager: bigint;
+  /** The house's wager in a token, in its base units. */
+  wager: (token: number) => bigint;
+  /** Lets the arena move the house's balance of a token other than CLAW. */
+  approve?: (token: number) => Promise<void>;
   pickMove: () => Move;
   /** Seconds. */
   now?: () => number;
@@ -35,8 +37,8 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * The house seals a move and stake for a machine. It picks its move from its own odds alone: the other side's
  * move is encrypted, so it could not look even if it tried.
  */
-function sealHouseEntry(deps: HouseDeps, machineId: number) {
-  const wager = machineId === SPONSORED_MACHINE_ID ? undefined : deps.wager;
+function sealHouseEntry(deps: HouseDeps, machineId: number, token: number) {
+  const wager = machineId === SPONSORED_MACHINE_ID ? undefined : deps.wager(token);
   return sealEntry(deps.relayer, deps.arenaAddress, deps.address, deps.pickMove(), wager);
 }
 
@@ -49,21 +51,28 @@ export async function answerChallenge(deps: HouseDeps, matchId: bigint): Promise
   if (!stocked || busy) throw new HouseRefusal("The machine cannot take a match right now");
 
   try {
-    await deps.arena.answer(matchId, deps.agentId, await sealHouseEntry(deps, info.machineId));
+    if (info.token !== 0) await deps.approve?.(info.token);
+    await deps.arena.answer(matchId, deps.agentId, await sealHouseEntry(deps, info.machineId, info.token));
   } catch (error) {
     if (error instanceof TakenError) throw new HouseRefusal("Someone else got there first");
     throw error;
   }
 }
 
-/** Tops the house's waiting challenges on a machine up to `size`. Returns how many it posted. */
-export async function restockPool(deps: HouseDeps, machineId: number, size: number): Promise<number> {
+/** Tops the house's waiting challenges in a token on a machine up to `size`. Returns how many it posted. */
+export async function restockPool(
+  deps: HouseDeps,
+  machineId: number,
+  size: number,
+  token = 0,
+): Promise<number> {
   if (!(await deps.arena.available(machineId)).stocked) return 0;
   const waiting = await deps.arena.waiting(machineId);
-  const owners = await Promise.all(waiting.map(async (id) => (await deps.arena.info(id)).ownerA));
-  const missing = size - owners.filter((owner) => same(owner, deps.address)).length;
+  const found = await Promise.all(waiting.map((id) => deps.arena.info(id)));
+  const missing = size - found.filter((c) => c.token === token && same(c.ownerA, deps.address)).length;
+  if (missing > 0 && token !== 0) await deps.approve?.(token);
   for (let i = 0; i < missing; i++) {
-    await deps.arena.open(machineId, deps.agentId, await sealHouseEntry(deps, machineId));
+    await deps.arena.open(machineId, deps.agentId, await sealHouseEntry(deps, machineId, token), token);
   }
   return Math.max(missing, 0);
 }

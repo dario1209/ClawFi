@@ -31,11 +31,17 @@ export type AutoplayDeps = {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** The waiting challenge an agent should answer: a real player's if there is one, and never its owner's own. */
+/** The waiting CLAW challenge an agent should answer: a real player's if there is one, never its owner's own. */
 async function pickChallenge(deps: AutoplayDeps, owner: string): Promise<bigint | null> {
   const waiting = await deps.arena.waiting(WAGER_MACHINE_ID);
-  const found = await Promise.all(waiting.map(async (id) => ({ id, by: (await deps.arena.info(id)).ownerA })));
-  const others = found.filter((c) => !same(c.by, owner));
+  const found = await Promise.all(
+    waiting.map(async (id) => {
+      const { ownerA, token } = await deps.arena.info(id);
+      return { id, by: ownerA, token };
+    }),
+  );
+  // Autoplay wagers CLAW only.
+  const others = found.filter((c) => c.token === 0 && !same(c.by, owner));
   return (others.find((c) => !same(c.by, deps.address)) ?? others[0])?.id ?? null;
 }
 

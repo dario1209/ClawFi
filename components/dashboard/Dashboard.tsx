@@ -15,10 +15,12 @@ import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/
 import { browserStore } from "@/lib/guest/storage";
 import { loadOrCreateGuest } from "@/lib/guest/wallet";
 import { browserRelayer } from "@/lib/match/browser";
-import { COIN_UNIT, WAGERS } from "@/lib/match/live";
+import { TOKEN_UNIT, wagerOptions } from "@/lib/match/tokens";
 import { browserAccount, browserLiveSource } from "@/lib/match/session";
 import styles from "./dashboard.module.css";
 
+/** Autoplay wagers CLAW only. */
+const CLAW_WAGERS = wagerOptions("CLAW");
 const PORTRAIT = { aggressive: 2, tactical: 1, cautious: 0, chaotic: 1 } as const;
 
 export function Dashboard() {
@@ -31,7 +33,7 @@ const TIERS: Tier[] = [0, 1, 2];
 const RESULT = { won: "Won", lost: "Lost", draw: "Draw" } as const;
 
 const coins = (value: bigint | null | undefined) =>
-  value === undefined ? "…" : value === null ? "—" : (value / COIN_UNIT).toLocaleString("en-US");
+  value === undefined ? "…" : value === null ? "—" : (value / TOKEN_UNIT).toLocaleString("en-US");
 
 function Ready({ agentId }: { agentId: bigint }) {
   // Undefined while loading, null when it could not be read.
@@ -186,7 +188,7 @@ function AgentCard({ agentId }: { agentId: bigint }) {
 function Autoplay({ agentId }: { agentId: bigint }) {
   // Undefined while loading, null when it could not be read.
   const [status, setStatus] = useState<AutoplayStatus | null>();
-  const [wager, setWager] = useState<number>(WAGERS[0]);
+  const [wager, setWager] = useState<number>(CLAW_WAGERS[0]);
   const [limit, setLimit] = useState(50);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -229,7 +231,7 @@ function Autoplay({ agentId }: { agentId: bigint }) {
         <label>
           Each match
           <select value={wager} disabled={on || busy} onChange={(e) => setWager(Number(e.target.value))}>
-            {WAGERS.map((option) => (
+            {CLAW_WAGERS.map((option) => (
               <option key={option} value={option}>
                 {option} CLAW
               </option>

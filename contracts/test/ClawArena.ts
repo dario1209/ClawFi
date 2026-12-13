@@ -48,7 +48,7 @@ describe("ClawArena", function () {
     coin = (await (await ethers.getContractFactory("Claw")).deploy()) as Claw;
     arena = (await (
       await ethers.getContractFactory("ClawArena")
-    ).deploy(await registry.getAddress(), await coin.getAddress(), DECRYPT_TIMEOUT)) as ClawArena;
+    ).deploy(await registry.getAddress(), await coin.getAddress(), [], DECRYPT_TIMEOUT)) as ClawArena;
     arenaAddress = await arena.getAddress();
     coinAddress = await coin.getAddress();
     await coin.setArena(arenaAddress);
@@ -108,7 +108,7 @@ describe("ClawArena", function () {
     move: Move = NEVER_GRABS,
   ): Promise<bigint> {
     const s = await sealed(player, wager, move);
-    await arena.connect(player).open(0, agent, s.wager, s.move, s.proof);
+    await arena.connect(player).open(0, agent, 0, s.wager, s.move, s.proof);
     return await arena.matchCount();
   }
 
@@ -395,7 +395,7 @@ describe("ClawArena", function () {
 
     it("rejects a caller who does not control the agent", async function () {
       const s = await sealed(carol, 10n * COIN, NEVER_GRABS);
-      await expect(arena.connect(carol).open(0, aliceAgent, s.wager, s.move, s.proof))
+      await expect(arena.connect(carol).open(0, aliceAgent, 0, s.wager, s.move, s.proof))
         .to.be.revertedWithCustomError(arena, "NotAuthorized")
         .withArgs(aliceAgent, carol.address);
     });
