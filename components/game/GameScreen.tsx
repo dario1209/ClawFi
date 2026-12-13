@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BEARS, BUDGET, TIER_NAMES, type Move, type Slot } from "@/lib/game/rules";
 import type { GameSource, MatchProgress, MatchResult } from "@/lib/game/source";
+import { DEFAULT_WAGER, WAGERS } from "@/lib/match/live";
 import { ClawMachine, type RevealStep, type Scene } from "./ClawMachine";
 import { MoveControls } from "./MoveControls";
 import styles from "./game.module.css";
@@ -18,21 +19,28 @@ const STEP_MS: Record<Exclude<RevealStep, "done">, number> = { travel: 800, drop
 const NEXT: Record<Exclude<RevealStep, "done">, RevealStep> = { travel: "drop", drop: "grab", grab: "lift", lift: "done" };
 
 const PROGRESS_COPY: Record<MatchProgress, string> = {
-  "waiting-for-opponent": "Your claw is locked in. Waiting for your opponent to choose.",
+  "placing-wager": "Sealing your choice. Nobody else can see it.",
+  "waiting-for-opponent": "Waiting for your opponent to choose.",
+  "locking-in": "Your opponent is in. Locking your claw.",
   "working-out-result": "Both claws are locked in. Working out who gets the bear.",
 };
 
-function describe(result: MatchResult): { title: string; detail: string } {
+function describe(result: MatchResult, live: boolean): { title: string; detail: string } {
   const bear = result.capturedSlot === null ? null : BEARS[result.capturedSlot - 1];
   const name = bear === null ? "" : `bear ${bear.slot}, a ${TIER_NAMES[bear.tier]} bear`;
-  if (result.winner === "you") return { title: "You caught it", detail: `You won ${name}.` };
+  if (result.winner === "you") {
+    return { title: "You caught it", detail: live ? `You won ${name}, and the pot.` : `You won ${name}.` };
+  }
   if (result.winner === "opponent") return { title: "Not this time", detail: `Your opponent won ${name}.` };
-  return { title: "A draw", detail: "Nobody came away with a better bear, so every bear stays where it is." };
+  const after = live ? "your wager comes back to you" : "every bear stays where it is";
+  return { title: "A draw", detail: `Nobody came away with a better bear, so ${after}.` };
 }
 
 export function GameScreen({ source }: { source: GameSource }) {
   const [slot, setSlot] = useState<Slot | null>(null);
   const [grip, setGrip] = useState(70);
+  const [wager, setWager] = useState<number>(DEFAULT_WAGER);
+  const live = source.kind === "live";
   const [phase, setPhase] = useState<Phase>({ name: "aim" });
   const running = useRef<AbortController | null>(null);
 
@@ -55,16 +63,17 @@ export function GameScreen({ source }: { source: GameSource }) {
     const move: Move = { slot, grip, precision: BUDGET - grip };
     const controller = new AbortController();
     running.current = controller;
-    setPhase({ name: "locked", move, progress: "waiting-for-opponent" });
+    setPhase({ name: "locked", move, progress: live ? "placing-wager" : "waiting-for-opponent" });
     source
-      .play(move, (progress) => setPhase((c) => (c.name === "locked" ? { ...c, progress } : c)), controller.signal)
+      .play(move, (progress) => setPhase((c) => (c.name === "locked" ? { ...c, progress } : c)), controller.signal, wager)
       .then((result) => {
         if (!controller.signal.aborted) setPhase({ name: "reveal", move, result, step: "travel" });
       })
-      .catch(() => {
+      .catch((error) => {
+        console.error("match failed", error);
         if (!controller.signal.aborted) setPhase({ name: "failed" });
       });
-  }, [slot, grip, source]);
+  }, [slot, grip, wager, live, source]);
 
   const playAgain = () => {
     setPhase({ name: "aim" });
@@ -84,7 +93,7 @@ export function GameScreen({ source }: { source: GameSource }) {
         : { kind: "aim", slot };
 
   const finished = phase.name === "reveal" && phase.step === "done";
-  const summary = finished ? describe(phase.result) : null;
+  const summary = finished ? describe(phase.result, live) : null;
 
   let status = "Pick a bear and decide how to spend your strength.";
   if (phase.name === "locked") status = PROGRESS_COPY[phase.progress];
@@ -102,7 +111,15 @@ export function GameScreen({ source }: { source: GameSource }) {
             {status}
           </p>
           {phase.name === "aim" && (
-            <MoveControls slot={slot} grip={grip} disabled={false} onSlot={setSlot} onGrip={setGrip} onDrop={drop} />
+            <MoveControls
+              slot={slot}
+              grip={grip}
+              disabled={false}
+              onSlot={setSlot}
+              onGrip={setGrip}
+              onDrop={drop}
+              stake={live ? { options: WAGERS, value: wager, onChange: setWager } : undefined}
+            />
           )}
           {phase.name === "locked" && (
             <p className={styles.locked}>
@@ -121,7 +138,11 @@ export function GameScreen({ source }: { source: GameSource }) {
           {phase.name === "failed" && (
             <div className={styles.result}>
               <h2 className={styles.resultTitle}>Something went wrong</h2>
-              <p>Nothing was lost. Give it another go.</p>
+              <p>
+                {live
+                  ? "Your wager is safe. An unfinished match is completed or refunded when you next play."
+                  : "Nothing was lost. Give it another go."}
+              </p>
               <button type="button" className={styles.dropButton} onClick={playAgain}>
                 Try again
               </button>

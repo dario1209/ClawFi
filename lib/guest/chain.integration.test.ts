@@ -33,7 +33,7 @@ describe.skipIf(!enabled)("guest onboarding against a local chain", () => {
       chainId: 31337,
       rpcUrl: RPC,
       registry: deployed("AgentRegistry"),
-      coin: deployed("TCIL"),
+      coin: deployed("Claw"),
       arena: deployed("ClawArena"),
       startBlock: 0,
     };

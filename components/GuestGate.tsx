@@ -17,7 +17,7 @@ export function GuestGate() {
       {guest.phase === "ready" ? (
         <>
           <h2 className="play__title">Your claw is ready</h2>
-          <p className="play__text">Agent {guest.agentId.toString()} is waiting. The machines open here soon.</p>
+          <p className="play__text">Agent {guest.agentId.toString()} is waiting. The machine is opening.</p>
         </>
       ) : guest.phase === "error" ? (
         <>

@@ -2,8 +2,11 @@ import type { GuestChain } from "./chain";
 import type { KeyValueStore } from "./storage";
 import { GUEST_AGENT_KEY } from "./wallet";
 
-/** Below this the account cannot pay for the setup steps, so it asks for funds first. 0.01 ETH. */
-export const MIN_BALANCE = 10_000_000_000_000_000n;
+/**
+ * Below this the account cannot be sure of paying for a match, so it asks for funds first. 0.001 ETH: a player's
+ * steps in one match use under 10M gas, which this covers up to a fee of 0.1 gwei.
+ */
+export const MIN_BALANCE = 1_000_000_000_000_000n;
 
 export type OnboardStep = "funds" | "coins" | "permission" | "agent";
 

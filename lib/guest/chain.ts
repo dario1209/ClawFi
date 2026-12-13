@@ -5,6 +5,23 @@ import type { ChainConfig } from "../chain/config";
 /** Operators are valid until this timestamp (seconds). About 4 million years: effectively never expires. */
 export const OPERATOR_UNTIL = 2n ** 47n;
 
+/** Nodes limit how many blocks one event search may cover, some to 10,000. */
+export const LOG_WINDOW = 9_000;
+
+/** Searches from the newest block backwards, one window at a time, and returns the first hit. */
+export async function findLatest<T>(
+  search: (from: number, to: number) => Promise<T[]>,
+  startBlock: number,
+  latestBlock: number,
+): Promise<T | null> {
+  for (let to = latestBlock; to >= startBlock; to -= LOG_WINDOW) {
+    const hits = await search(Math.max(startBlock, to - LOG_WINDOW + 1), to);
+    const last = hits.at(-1);
+    if (last !== undefined) return last;
+  }
+  return null;
+}
+
 /** Everything the onboarding sequence needs from the chain, so it can be tested without one. */
 export interface GuestChain {
   readonly address: string;
@@ -24,7 +41,12 @@ export interface GuestChain {
 export function createProvider(config: Pick<ChainConfig, "rpcUrl" | "chainId">): JsonRpcProvider {
   // Fixing the network up front saves a lookup call on every request. The read cache is off: ethers reuses an
   // identical read for 250 ms, so on a fast chain the second step would send with the first step's stale nonce.
-  return new JsonRpcProvider(config.rpcUrl, config.chainId, { staticNetwork: true, cacheTimeout: -1 });
+  // Confirmations are checked every second: the default of four adds that much to every step of a match.
+  return new JsonRpcProvider(config.rpcUrl, config.chainId, {
+    staticNetwork: true,
+    cacheTimeout: -1,
+    pollingInterval: 1000,
+  });
 }
 
 export function ethersGuestChain(wallet: Wallet, provider: JsonRpcProvider, config: ChainConfig): GuestChain {
@@ -52,11 +74,12 @@ export function ethersGuestChain(wallet: Wallet, provider: JsonRpcProvider, conf
     },
     findAgent: async () => {
       if ((await registry.balanceOf(signer.address)) === 0n) return null;
-      const events = await registry.queryFilter(
-        registry.filters.AgentRegistered(null, signer.address),
+      const mine = registry.filters.AgentRegistered(null, signer.address);
+      const last = await findLatest(
+        (from, to) => registry.queryFilter(mine, from, to),
         config.startBlock,
+        await provider.getBlockNumber(),
       );
-      const last = events.at(-1);
       return last && "args" in last ? (last.args[0] as bigint) : null;
     },
     registerAgent: async () => {

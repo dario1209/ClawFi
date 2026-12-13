@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-relayer.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-relayer.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -13,6 +15,7 @@
     "node": ">=20.9.0"
   },
   "dependencies": {
+    "@zama-fhe/relayer-sdk": "0.4.1",
     "ethers": "^6.17.0",
     "next": "16.5.1",
     "react": "19.3.1",

@@ -30,7 +30,7 @@ function buildFunder() {
       },
     },
     {
-      amount: parseEther(process.env.GUEST_FUND_AMOUNT_ETH ?? "0.03"),
+      amount: parseEther(process.env.GUEST_FUND_AMOUNT_ETH ?? "0.002"),
       minBalance: MIN_BALANCE,
       perAddressPerDay: 3,
       perIpPerDay: 10,
