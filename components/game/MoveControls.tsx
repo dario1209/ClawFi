@@ -1,3 +1,4 @@
+import { ART } from "@/lib/art";
 import { BEARS, BUDGET, grabChance, TIER_NAMES, type Slot } from "@/lib/game/rules";
 import styles from "./game.module.css";
 
@@ -6,7 +7,6 @@ const HARDNESS: Record<number, string> = { 0: "Easy to grab", 20: "Needs a firm 
 export function MoveControls({
   slot,
   grip,
-  disabled,
   onSlot,
   onGrip,
   onDrop,
@@ -14,7 +14,6 @@ export function MoveControls({
 }: {
   slot: Slot | null;
   grip: number;
-  disabled: boolean;
   onSlot: (slot: Slot) => void;
   onGrip: (grip: number) => void;
   onDrop: () => void;
@@ -26,17 +25,17 @@ export function MoveControls({
 
   return (
     <form
-      className={styles.controls}
+      className={styles.card}
       onSubmit={(event) => {
         event.preventDefault();
-        if (slot !== null && !disabled) onDrop();
+        if (slot !== null) onDrop();
       }}
     >
-      <fieldset className={styles.field} disabled={disabled}>
+      <fieldset className={styles.field}>
         <legend className={styles.legend}>Pick a bear</legend>
         <div className={styles.bearChoices}>
           {BEARS.map((bear) => (
-            <label key={bear.slot} className={styles.bearChoice}>
+            <label key={bear.slot} className={styles.choice}>
               <input
                 type="radio"
                 name="bear"
@@ -45,24 +44,29 @@ export function MoveControls({
                 onChange={() => onSlot(bear.slot)}
                 className={styles.visuallyHidden}
               />
-              <span className={styles.bearChoiceFace} data-tier={bear.tier}>
-                <strong>{bear.slot}</strong>
+              <span className={styles.face}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small local cut-out */}
+                <img src={ART.bears[bear.tier]} alt="" />
                 <small>{TIER_NAMES[bear.tier]}</small>
               </span>
-              <span className={styles.visuallyHidden}>{HARDNESS[bear.penalty]}</span>
+              <span className={styles.visuallyHidden}>
+                Bear {bear.slot}. {HARDNESS[bear.penalty]}
+              </span>
             </label>
           ))}
         </div>
         <p className={styles.hint}>
-          {slot === null ? "Rarer bears are worth more, and harder to hold." : `${HARDNESS[BEARS[slot - 1].penalty]}.`}
+          {slot === null
+            ? "Drag the claw, use the joystick or the arrow keys. Rarer bears are harder to hold."
+            : `Bear ${slot}: ${HARDNESS[BEARS[slot - 1].penalty].toLowerCase()}.`}
         </p>
       </fieldset>
 
-      <fieldset className={styles.field} disabled={disabled}>
+      <fieldset className={styles.field}>
         <legend className={styles.legend}>Split your strength</legend>
         <div className={styles.split}>
           <span>
-            Grip <strong>{grip}</strong>
+            <strong>{grip}</strong> Grip
           </span>
           <span>
             Steady hand <strong>{precision}</strong>
@@ -76,22 +80,23 @@ export function MoveControls({
           value={grip}
           onChange={(event) => onGrip(Number(event.target.value))}
           className={styles.slider}
+          style={{ "--fill": `${grip}%` } as React.CSSProperties}
           aria-label="Strength split between grip and steady hand"
           aria-valuetext={`Grip ${grip}, steady hand ${precision}`}
         />
         <p className={styles.hint}>
           {chance === null
             ? "Grip holds the bear. A steady hand wins when you both reach for the same one."
-            : `Your claw holds bear ${slot} about ${chance} times in 100. A steady hand only matters if you both reach for the same bear.`}
+            : `Your claw holds this bear about ${chance} times in 100.`}
         </p>
       </fieldset>
 
       {stake && (
-        <fieldset className={styles.field} disabled={disabled}>
-          <legend className={styles.legend}>Your wager</legend>
+        <fieldset className={styles.field}>
+          <legend className={styles.legend}>Your secret wager</legend>
           <div className={styles.stakeChoices}>
             {stake.options.map((option) => (
-              <label key={option} className={styles.bearChoice}>
+              <label key={option} className={styles.choice}>
                 <input
                   type="radio"
                   name="wager"
@@ -100,19 +105,18 @@ export function MoveControls({
                   onChange={() => stake.onChange(option)}
                   className={styles.visuallyHidden}
                 />
-                <span className={styles.bearChoiceFace}>
+                <span className={styles.face}>
                   <strong>{option}</strong>
                   <small>CLAW</small>
                 </span>
               </label>
             ))}
           </div>
-          <p className={styles.hint}>Your wager stays secret. The winner takes it from the loser.</p>
         </fieldset>
       )}
 
-      <button type="submit" className={styles.dropButton} disabled={disabled || slot === null}>
-        Drop the claw
+      <button type="submit" className={styles.dropButton} disabled={slot === null}>
+        {slot === null ? "Pick a bear first" : "Drop the claw"}
       </button>
     </form>
   );

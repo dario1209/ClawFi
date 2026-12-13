@@ -2,8 +2,8 @@ import type { Move, Slot } from "../game/rules";
 import { SLOTS } from "../game/rules";
 import type { GameSource, MatchResult } from "../game/source";
 import { Status, type Arena } from "./arena";
-import { payOut, tidyMatches, type PendingMatches } from "./pending";
-import { sealMove, sealWager, type Relayer } from "./relayer";
+import { tidyMatches, type PendingMatches } from "./pending";
+import { reveal, sealMove, sealWager, type Relayer, type Sealed } from "./relayer";
 
 /** Wagers a player can choose, in whole CLAW. The house always puts up the largest, so each is matched in full. */
 export const WAGERS = [5, 10, 25] as const;
@@ -22,6 +22,8 @@ export type LiveDeps = {
   ensureFunds: () => Promise<void>;
   /** Asks the house to take the other side of a match. Resolves once it has joined and locked its move. */
   askHouse: (matchId: bigint) => Promise<void>;
+  /** Told about each result as soon as it is known. */
+  onResult?: (matchId: bigint, result: MatchResult) => void;
   pollMs?: number;
   joinTimeoutMs?: number;
 };
@@ -48,20 +50,44 @@ export function createLiveSource(deps: LiveDeps): GameSource {
     }
   }
 
+  type Prepared = { key: string; wager: Promise<Sealed>; move: Promise<Sealed> };
+  let ready: Prepared | null = null;
+  /** Paying out the last match, which carries on behind its result. */
+  let finishing: Promise<unknown> = Promise.resolve();
+
+  /** Seals a choice once. Asking again for the same one gets the work already done or under way. */
+  function seal(move: Move, wager: number): Prepared {
+    const key = [move.slot, move.grip, move.precision, wager].join(":");
+    if (ready?.key === key) return ready;
+    const relayer = deps.relayer();
+    const next: Prepared = {
+      key,
+      wager: relayer.then((r) => sealWager(r, arenaAddress, player, BigInt(wager) * COIN_UNIT)),
+      move: relayer.then((r) => sealMove(r, arenaAddress, player, move)),
+    };
+    // A failure is reported where the values are used, and the next attempt starts afresh.
+    const forget = () => {
+      if (ready === next) ready = null;
+    };
+    next.wager.catch(forget);
+    next.move.catch(forget);
+    return (ready = next);
+  }
+
   return {
     kind: "live",
+    prepare: (move, wager) => void seal(move, wager),
     async play(move: Move, onProgress, signal, wager = DEFAULT_WAGER): Promise<MatchResult> {
       onProgress("placing-wager");
+      const sealed = seal(move, wager);
+      ready = null; // each match seals anew
+      await finishing;
       await deps.ensureFunds();
       const relayer = await deps.relayer();
       await tidyMatches(arena, relayer, pending);
 
-      const sealedWager = await sealWager(relayer, arenaAddress, player, BigInt(wager) * COIN_UNIT);
+      const sealedWager = await sealed.wager;
       signal.throwIfAborted();
-
-      // Encrypting takes a while, so the move is encrypted while the wager is being confirmed.
-      const sealing = sealMove(relayer, arenaAddress, player, move);
-      sealing.catch(() => {}); // reported where it is awaited, below
       const matchId = await arena.create(agentId, sealedWager);
       pending.add(matchId);
 
@@ -71,19 +97,26 @@ export function createLiveSource(deps: LiveDeps): GameSource {
         await waitForOpponent(matchId, house, signal);
 
         onProgress("locking-in");
-        await arena.commit(matchId, agentId, await sealing);
+        await arena.commit(matchId, agentId, await sealed.move);
         await house;
 
         onProgress("working-out-result");
         await arena.settle(matchId);
-        const result = await payOut(arena, relayer, matchId);
-        pending.remove(matchId);
+        const handles = await arena.resultHandles(matchId);
+        const revealed = await reveal(relayer, handles.outcome, handles.capturedSlot);
+        // The result is proven and public from here, so the player sees it while the payout goes through.
+        finishing = arena
+          .finalize(matchId, revealed.encoded, revealed.proof)
+          .then(() => pending.remove(matchId))
+          .catch((error) => console.warn(`match ${matchId} will be paid out later`, error));
 
-        const capturedSlot = SLOTS.find((slot): slot is Slot => slot === result.capturedSlot) ?? null;
-        return {
-          winner: result.outcome === 1 ? "you" : result.outcome === 2 ? "opponent" : "draw",
+        const capturedSlot = SLOTS.find((slot): slot is Slot => slot === revealed.capturedSlot) ?? null;
+        const result: MatchResult = {
+          winner: revealed.outcome === 1 ? "you" : revealed.outcome === 2 ? "opponent" : "draw",
           capturedSlot,
         };
+        deps.onResult?.(matchId, result);
+        return result;
       } catch (error) {
         // Takes back the wager straight away when nobody has joined. Anything further along is settled later.
         await tidyMatches(arena, relayer, pending);

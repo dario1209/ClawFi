@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { GuestGate } from "@/components/GuestGate";
+import type { MachineTheme } from "@/components/machine/Machine";
 import { readChainConfig } from "@/lib/chain/config";
 import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/session";
 import { browserLiveSource } from "@/lib/match/session";
@@ -20,11 +21,11 @@ const arenaConfigured = (() => {
 })();
 
 /**
- * A live match as soon as the player's account is ready. If it cannot be set up, or while they wait, they can
- * choose a practice match instead.
+ * The Wager machine plays live as soon as the player's account is ready. The Sponsored machine has no live
+ * opponent yet, so it plays practice matches.
  */
-export function LiveGame() {
-  return arenaConfigured ? <ArenaGame /> : <PracticeGame />;
+export function LiveGame({ machine }: { machine: MachineTheme }) {
+  return machine === "wager" && arenaConfigured ? <ArenaGame /> : <PracticeGame machine={machine} />;
 }
 
 function ArenaGame() {
@@ -33,7 +34,7 @@ function ArenaGame() {
   const agentId = guest.phase === "ready" ? guest.agentId : null;
   const source = useMemo(() => (agentId === null ? null : browserLiveSource(agentId)), [agentId]);
 
-  if (practicing) return <PracticeGame />;
+  if (practicing) return <PracticeGame machine="wager" />;
   if (source) return <GameScreen source={source} />;
 
   return (

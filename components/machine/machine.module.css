@@ -1,0 +1,205 @@
+.machine {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The Sponsored cabinet is the same building in a lavender and gold light. */
+.machine[data-theme="sponsored"] .building {
+  filter: hue-rotate(38deg) saturate(0.92);
+}
+
+.rail {
+  stroke: #8a6a48;
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.railShine {
+  stroke: #e3c39a;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.rod {
+  stroke: #6e5744;
+  stroke-width: 11;
+}
+
+.rodShine {
+  stroke: #c9a684;
+  stroke-width: 4;
+}
+
+.rival {
+  filter: hue-rotate(185deg) saturate(0.75);
+  transition: opacity 0.4s;
+}
+
+.lanterns line {
+  stroke: #d9ab6b;
+  stroke-width: 2;
+}
+
+.lanterns circle {
+  fill: #ffdc9e;
+  stroke: #d9ab6b;
+  stroke-width: 2;
+  animation: glow 3.4s ease-in-out infinite;
+}
+
+.floor {
+  fill: #fbeee6;
+  stroke: #7e9db8;
+  stroke-width: 2;
+}
+
+.shadow {
+  fill: #7e5a63;
+  opacity: 0.16;
+  transition:
+    fill 0.3s,
+    opacity 0.3s;
+}
+
+.shadow[data-picked="true"] {
+  fill: #ef6b5b;
+  opacity: 0.55;
+}
+
+.bear {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: breathe 4.2s ease-in-out infinite;
+}
+
+.bear[data-picked="true"] {
+  filter: drop-shadow(0 0 14px rgb(255 196 92 / 0.95));
+}
+
+.tag rect {
+  fill: #fffaf6;
+  stroke: #d9ab6b;
+  stroke-width: 1.5;
+}
+
+.tag text {
+  fill: #3b5578;
+  font-family: var(--font-text), sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.tag[data-picked="true"] rect {
+  fill: #ef6b5b;
+  stroke: #ef6b5b;
+}
+
+.tag[data-picked="true"] text {
+  fill: #16233a;
+}
+
+.glass {
+  fill: #fff;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.bloom {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bloom 2.4s ease-out 2.4s both;
+}
+
+.steer[data-on="true"] {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.steer[data-on="false"] {
+  pointer-events: none;
+}
+
+.joystick[data-on="true"] {
+  cursor: grab;
+  touch-action: none;
+}
+
+.joystick[data-on="true"]:active {
+  cursor: grabbing;
+}
+
+.button[data-on="true"] {
+  cursor: pointer;
+}
+
+.buttonGlow {
+  fill: #ffc45c;
+  opacity: 0;
+  filter: blur(14px);
+}
+
+.button[data-on="true"] .buttonGlow {
+  animation: invite 1.6s ease-in-out infinite;
+}
+
+.buttonCap {
+  transition: transform 0.08s;
+}
+
+.button[data-on="true"]:active .buttonCap {
+  transform: translateY(7px);
+}
+
+@keyframes breathe {
+  50% {
+    transform: scale(1.012, 1.022);
+  }
+}
+
+@keyframes glow {
+  50% {
+    fill: #fff1cf;
+  }
+}
+
+@keyframes invite {
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.6;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bear,
+  .lanterns circle,
+  .button[data-on="true"] .buttonGlow {
+    animation: none;
+  }
+
+  .button[data-on="true"] .buttonGlow {
+    opacity: 0.6;
+  }
+
+  .bloom {
+    animation: none;
+    opacity: 0.7;
+  }
+}

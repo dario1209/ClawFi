@@ -23,6 +23,8 @@ export type MatchProgress = "placing-wager" | "waiting-for-opponent" | "locking-
 export type GameSource = {
   /** "practice" matches stake nothing and use a scripted opponent. "live" ones are real. */
   readonly kind: "practice" | "live";
+  /** Gets a move ready before it is dropped, so the drop itself has less to wait for. */
+  prepare?(move: Move, wager: number): void;
   play(
     move: Move,
     onProgress: (progress: MatchProgress) => void,

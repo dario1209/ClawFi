@@ -51,8 +51,20 @@ describe("a live match", () => {
 
     await expect(play(progress)).resolves.toEqual({ winner: "you", capturedSlot: 3 });
     expect(progress).toEqual(["placing-wager", "waiting-for-opponent", "locking-in", "working-out-result"]);
-    expect(chain.matches.get(1n)?.status).toBe(Status.Settled);
-    expect(pending.list()).toEqual([]);
+    // The payout carries on behind the result.
+    await vi.waitFor(() => expect(chain.matches.get(1n)?.status).toBe(Status.Settled));
+    await vi.waitFor(() => expect(pending.list()).toEqual([]));
+  });
+
+  it("uses the values sealed while the player was aiming", async () => {
+    const relayer = fakeRelayer();
+    const create = vi.spyOn(relayer, "createEncryptedInput");
+    const { source, play } = setup({ relayer: async () => relayer });
+
+    source.prepare!(move, 10);
+    source.prepare!(move, 10);
+    await play();
+    expect(create).toHaveBeenCalledTimes(2); // one wager and one move; the house has its own relayer
   });
 
   it("reads a draw with no bear", async () => {
@@ -100,7 +112,7 @@ describe("a live match", () => {
     relayer.publicDecrypt = good;
     await play();
     expect(chain.matches.get(1n)?.status).toBe(Status.Settled);
-    expect(chain.matches.get(2n)?.status).toBe(Status.Settled);
-    expect(pending.list()).toEqual([]);
+    await vi.waitFor(() => expect(chain.matches.get(2n)?.status).toBe(Status.Settled));
+    await vi.waitFor(() => expect(pending.list()).toEqual([]));
   });
 });

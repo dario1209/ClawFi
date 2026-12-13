@@ -19,6 +19,6 @@ describe("reading from a node that may lag", () => {
       throw new Error("unknown match");
     };
     await expect(readFresh(read, () => true, 1)).rejects.toThrow("unknown match");
-    expect(calls).toBe(4);
+    expect(calls).toBe(10);
   });
 });

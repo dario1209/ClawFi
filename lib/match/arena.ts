@@ -34,6 +34,9 @@ export interface Arena {
 
 const RETRIES = 4;
 const RETRY_MS = 2000;
+// A read that is a block behind is usually right again within a second.
+const READS = 10;
+const READ_MS = 700;
 
 /**
  * Reads, trying again while the node has not caught up with what another node already confirmed: a match it has
@@ -42,15 +45,15 @@ const RETRY_MS = 2000;
 export async function readFresh<T>(
   read: () => Promise<T>,
   complete: (value: T) => boolean = () => true,
-  retryMs: number = RETRY_MS,
+  retryMs: number = READ_MS,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       const value = await read();
       if (complete(value)) return value;
-      if (attempt >= RETRIES) throw new Error("The arena has not caught up yet");
+      if (attempt >= READS) throw new Error("The arena has not caught up yet");
     } catch (error) {
-      if (attempt >= RETRIES) throw error;
+      if (attempt >= READS) throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, retryMs));
   }

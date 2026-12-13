@@ -1,0 +1,30 @@
+/**
+ * Where the game's pictures are. Everything here is cut from the homepage painting and stands in until the
+ * commissioned art arrives in public/images/game/. To switch a picture over, change its path here.
+ */
+const STAND_IN = "/images/placeholder";
+
+export const ART = {
+  machines: { wager: `${STAND_IN}/machine-wager.webp`, sponsored: `${STAND_IN}/machine-sponsored.webp` },
+  bears: {
+    0: `${STAND_IN}/bear-common.webp`,
+    1: `${STAND_IN}/bear-rare.webp`,
+    2: `${STAND_IN}/bear-legendary.webp`,
+  },
+  claw: {
+    trolley: `${STAND_IN}/claw-trolley.webp`,
+    hub: `${STAND_IN}/claw-hub.webp`,
+    left: `${STAND_IN}/claw-left.webp`,
+    middle: `${STAND_IN}/claw-middle.webp`,
+    right: `${STAND_IN}/claw-right.webp`,
+  },
+  cabinet: {
+    dome: `${STAND_IN}/dome.webp`,
+    column: `${STAND_IN}/column.webp`,
+    base: `${STAND_IN}/base.webp`,
+    joystick: `${STAND_IN}/joystick.webp`,
+    button: `${STAND_IN}/button.webp`,
+    crystal: `${STAND_IN}/crystal.webp`,
+    backdrop: `${STAND_IN}/backdrop.webp`,
+  },
+} as const;
