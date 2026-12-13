@@ -5,7 +5,7 @@ import { opponentMove } from "../game/practice";
 import { createProvider, ethersGuestChain } from "../guest/chain";
 import { onboardGuest } from "../guest/onboard";
 import { memoryStore } from "../guest/storage";
-import { ethersArena } from "../match/arena";
+import { ethersArena, readFresh } from "../match/arena";
 import { COIN_UNIT, WAGERS } from "../match/live";
 import type { Relayer } from "../match/relayer";
 import { playHouseTurn } from "./turn";
@@ -75,7 +75,8 @@ export async function playAsHouse(matchId: bigint): Promise<boolean> {
   if (!key) return false;
 
   const turn = turns.then(async () => {
-    house ??= openHouse(key).catch((error) => {
+    // Setting up only repeats what is missing, so a bad read from a public node is simply tried again.
+    house ??= readFresh(() => openHouse(key)).catch((error) => {
       house = null;
       throw error;
     });

@@ -1,0 +1,137 @@
+.world {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The homepage painting, washed out, so the two machines stand in the same world. */
+.sky {
+  z-index: -1;
+  object-fit: cover;
+  object-position: center bottom;
+  opacity: 0.42;
+}
+
+.title {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display), serif;
+  font-size: clamp(2rem, 4.4vw, 3.4rem);
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.machines {
+  display: flex;
+  justify-content: center;
+  gap: clamp(24px, 7vw, 120px);
+  margin: 0;
+  padding: 12px 24px 40px;
+  list-style: none;
+}
+
+.machine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(360px, 42vw);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cabinet {
+  display: block;
+  height: min(58svh, 560px);
+  transition:
+    transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.45s;
+  filter: drop-shadow(0 24px 22px rgb(96 62 74 / 0.22));
+}
+
+.cabinet img {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.machine:hover .cabinet,
+.machine:focus-visible .cabinet {
+  transform: translateY(-12px) scale(1.025);
+  filter: drop-shadow(0 34px 30px rgb(96 62 74 / 0.28)) drop-shadow(0 0 26px rgb(255 196 92 / 0.6));
+}
+
+.plaque {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: -26px;
+  padding: 18px 22px 20px;
+  text-align: center;
+  background: rgb(255 253 251 / 0.94);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 18px 44px -24px rgb(96 62 74 / 0.45);
+}
+
+.tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b9473a;
+}
+
+.name {
+  font-family: var(--font-display), serif;
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.line {
+  font-size: 0.95rem;
+  line-height: 1.45;
+  opacity: 0.85;
+}
+
+.enter {
+  margin-top: 8px;
+  padding: 10px 44px;
+  border-radius: 999px;
+  background: var(--coral);
+  color: var(--ink-deep);
+  font-weight: 800;
+}
+
+.machine:focus-visible {
+  outline: none;
+}
+
+.machine:focus-visible .enter {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .machines {
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+  }
+
+  .machine {
+    width: min(360px, 100%);
+  }
+
+  .cabinet {
+    height: 400px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cabinet {
+    transition: none;
+  }
+}

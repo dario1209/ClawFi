@@ -31,7 +31,8 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof HouseRefusal) return Response.json({ status: "refused" }, { status: 409 });
     // Details stay in the server logs, never in the response.
-    console.error("house turn failed:", error instanceof Error ? error.message : String(error));
+    const cause = error instanceof Error && error.cause instanceof Error ? ` (${error.cause.message.slice(0, 300)})` : "";
+    console.error("house turn failed:", error instanceof Error ? error.message + cause : String(error));
     return Response.json({ status: "unavailable" }, { status: 503 });
   }
 }

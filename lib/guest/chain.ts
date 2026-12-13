@@ -8,6 +8,12 @@ export const OPERATOR_UNTIL = 2n ** 47n;
 /** Nodes limit how many blocks one event search may cover, some to 10,000. */
 export const LOG_WINDOW = 9_000;
 
+/** A public node saying it no longer keeps events that old. */
+export function isPruned(error: unknown): boolean {
+  const { message, error: inner } = (error ?? {}) as { message?: string; error?: { message?: string } };
+  return /pruned/i.test(`${message} ${inner?.message}`);
+}
+
 /** Searches from the newest block backwards, one window at a time, and returns the first hit. */
 export async function findLatest<T>(
   search: (from: number, to: number) => Promise<T[]>,
@@ -15,7 +21,13 @@ export async function findLatest<T>(
   latestBlock: number,
 ): Promise<T | null> {
   for (let to = latestBlock; to >= startBlock; to -= LOG_WINDOW) {
-    const hits = await search(Math.max(startBlock, to - LOG_WINDOW + 1), to);
+    let hits: T[];
+    try {
+      hits = await search(Math.max(startBlock, to - LOG_WINDOW + 1), to);
+    } catch (error) {
+      if (isPruned(error)) return null; // older than the node remembers
+      throw error;
+    }
     const last = hits.at(-1);
     if (last !== undefined) return last;
   }

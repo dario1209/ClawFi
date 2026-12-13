@@ -1,0 +1,263 @@
+.board {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 18px;
+  width: min(1160px, 100%);
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 40px) 48px;
+}
+
+.card {
+  padding: 22px 24px;
+  background: rgb(255 253 251 / 0.94);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  box-shadow: 0 18px 44px -28px rgb(96 62 74 / 0.45);
+}
+
+.card h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-display), serif;
+  font-size: 1.55rem;
+  line-height: 1.1;
+}
+
+.coins {
+  grid-column: span 3;
+  background: linear-gradient(160deg, #fff6e4, #fdeae6);
+}
+
+.record {
+  grid-column: span 4;
+}
+
+.agent {
+  grid-column: span 5;
+}
+
+.shelf,
+.autoplay {
+  grid-column: span 12;
+}
+
+.save {
+  grid-column: span 12;
+}
+
+.big {
+  margin: 0;
+  font-family: var(--font-display), serif;
+  font-size: 3.6rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.note {
+  margin: 8px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+
+.note a {
+  color: inherit;
+  font-weight: 800;
+}
+
+.record dl {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 0 12px;
+  text-align: center;
+}
+
+.record dt {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+
+.record dd {
+  margin: 0;
+  font-family: var(--font-display), serif;
+  font-size: 2.4rem;
+  font-weight: 700;
+}
+
+.portrait {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.portrait img {
+  width: 92px;
+  height: auto;
+}
+
+.portrait input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1.5px solid var(--line);
+  background: none;
+  color: inherit;
+  font-family: var(--font-display), serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.chips button,
+.quiet {
+  padding: 8px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chips button[aria-pressed="true"] {
+  border-color: var(--coral);
+  background: #fdeae6;
+}
+
+.shelf ul {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.shelf li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+/* A small arched niche, like the ones in the painted ruins. */
+.alcove {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  max-width: 170px;
+  aspect-ratio: 4 / 5;
+  margin-bottom: 8px;
+  padding: 0 10px 6px;
+  border-radius: 999px 999px 14px 14px;
+  border: 2px solid var(--mist);
+  border-bottom: 10px solid var(--mist);
+  background: radial-gradient(circle at 50% 35%, #fffaf2, #f6e1da);
+}
+
+.alcove img {
+  width: 100%;
+  height: auto;
+}
+
+.shelf li[data-won="false"] img {
+  filter: grayscale(1) brightness(1.1);
+  opacity: 0.25;
+}
+
+.shelf li[data-won="true"] .alcove {
+  border-color: var(--brass);
+  box-shadow: 0 0 28px -4px rgb(255 196 92 / 0.7);
+}
+
+.controls,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-top: 14px;
+}
+
+.controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.controls select,
+.controls input,
+.row input {
+  padding: 9px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.row input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.switch {
+  padding: 11px 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--ink-deep);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--coral);
+}
+
+.switch:disabled,
+.quiet:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.save code {
+  display: block;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 1.5px dashed var(--brass);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 0.95rem;
+  word-break: break-all;
+}
+
+.card :is(button, input, select):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .coins,
+  .record,
+  .agent {
+    grid-column: span 12;
+  }
+
+  .shelf ul {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

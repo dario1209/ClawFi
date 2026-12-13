@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, Nunito_Sans } from "next/font/google";
 import "./globals.css";
+
+const display = Cormorant_Garamond({ subsets: ["latin"], variable: "--font-display", weight: ["600", "700"] });
+const text = Nunito_Sans({ subsets: ["latin"], variable: "--font-text" });
 
 export const metadata: Metadata = {
   title: "ClawFi",
@@ -15,7 +19,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${display.variable} ${text.variable}`}>
       <body>{children}</body>
     </html>
   );

@@ -165,19 +165,72 @@ body {
   height: clamp(36px, 4.2vw, 56px);
 }
 
-/* Play page */
-.play {
+/* Every page after the homepage */
+:root {
+  --ink: #3b5578;
+  --ink-deep: #16233a;
+  --coral: #ef6b5b;
+  --brass: #b08a5e;
+  --mist: #c9d7e3;
+  --line: #ecdcd2;
+}
+
+.page {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
   background: #fbf5f0;
-  color: #3b5578;
+  color: var(--ink);
+  font-family: var(--font-text), system-ui, sans-serif;
 }
 
-.play__header {
-  padding: clamp(16px, 3vw, 36px) clamp(16px, 3vw, 44px);
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px clamp(16px, 3vw, 40px);
 }
 
+.topbar__logo {
+  display: block;
+  line-height: 0;
+}
+
+.topbar__logo img {
+  width: auto;
+  height: clamp(30px, 3.4vw, 44px);
+}
+
+.topbar__nav {
+  display: flex;
+  gap: 8px;
+}
+
+.topbar__nav a {
+  padding: 8px 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.topbar__nav a:hover {
+  border-color: var(--line);
+}
+
+.topbar__nav a[aria-current="page"] {
+  background: #fff;
+  border-color: var(--line);
+}
+
+.topbar__nav a:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Account setup, shown while a player's claw is being prepared */
 .play__card {
   margin: auto;
   padding: 0 24px clamp(48px, 12vh, 120px);
@@ -187,7 +240,8 @@ body {
 
 .play__title {
   margin: 0 0 12px;
-  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-family: var(--font-display), serif;
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -204,16 +258,16 @@ body {
   padding: 12px 28px;
   border: 0;
   border-radius: 999px;
-  background: #ef6b5b;
+  background: var(--coral);
   /* Dark ink on coral: white on this coral is only 3:1. */
-  color: #16233a;
+  color: var(--ink-deep);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .play__button:focus-visible {
-  outline: 3px solid #3b5578;
+  outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
 
@@ -223,7 +277,7 @@ body {
   height: 0.5em;
   margin-left: 0.5em;
   border-radius: 50%;
-  background: #ef6b5b;
+  background: var(--coral);
   animation: play-pulse 1.4s ease-in-out infinite;
 }
 
@@ -238,4 +292,13 @@ body {
   .play__dot {
     animation: none;
   }
+}
+
+.page__title {
+  width: min(1160px, 100%);
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3vw, 40px) 16px;
+  font-family: var(--font-display), serif;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.1;
 }

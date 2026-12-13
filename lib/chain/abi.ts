@@ -12,6 +12,7 @@ export const COIN_ABI = [
   "function lastClaim(address account) view returns (uint256)",
   "function setOperator(address operator, uint48 until)",
   "function isOperator(address holder, address spender) view returns (bool)",
+  "function confidentialBalanceOf(address account) view returns (bytes32)",
 ] as const;
 
 export const ARENA_ABI = [
@@ -24,4 +25,6 @@ export const ARENA_ABI = [
   "function matchInfo(uint256 matchId) view returns (uint8 machineId, uint8 status, uint48 deadline, uint256 agentA, uint256 agentB, bool committedA, bool committedB)",
   "function matchHandles(uint256 matchId) view returns (bytes32 stakeA, bytes32 stakeB, bytes32 outcome, bytes32 capturedSlot, bytes32 rollA, bytes32 rollB)",
   "event MatchCreated(uint256 indexed matchId, uint8 indexed machineId, uint256 indexed agentA)",
+  "event MatchJoined(uint256 indexed matchId, uint256 indexed agentB)",
+  "event MatchSettled(uint256 indexed matchId, uint256 indexed winnerAgentId, uint8 capturedSlot)",
 ] as const;
