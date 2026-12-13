@@ -5,6 +5,7 @@ import clawfiLockup from "../../public/brand/logo-lockup.svg";
 const LINKS = [
   { href: "/machines", label: "Machines" },
   { href: "/dashboard", label: "My bears" },
+  { href: "/docs", label: "Docs" },
   { href: "/faucet", label: "Faucet" },
 ] as const;
 
