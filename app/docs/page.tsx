@@ -19,7 +19,7 @@ const SECTIONS = [
   ["start", "How to play"],
   ["machines", "The machines"],
   ["yield", "Yield Catcher"],
-  ["bears", "The bears"],
+  ["bears", "Face-Off bears"],
   ["winning", "Winning"],
   ["secrets", "Secrets"],
   ["shelf", "My bears"],
@@ -50,16 +50,17 @@ const MACHINES = [
     play: "Play Face-Off",
   },
   {
-    id: "sponsored",
+    id: "blind",
     name: "Blind Claw",
-    motto: "Win what is hidden.",
-    intro: "Every bear guards a prize. How much it is worth stays a secret, so no bear is a sure thing.",
+    motto: "Outguess your rival.",
+    intro:
+      "Share 100 grip between the orange, yellow, green, blue and pink bears. The stronger grip takes each one, and more bears wins.",
     facts: [
-      ["You put in", "10 CLAW for each turn"],
-      ["Winner gets", "The hidden prize behind the bear they caught"],
-      ["If you lose", "Your 10 CLAW entry is spent"],
-      ["On a draw", "The bears stay in the machine, and the entry is not returned"],
-      ["Taking turns", "One match at a time, so no two players win the same prize"],
+      ["You put in", "10 CLAW, ZAMA, USDC or USDT, or 0.1 WETH"],
+      ["Winner gets", "Both entries, less 5% for ClawFi"],
+      ["Equal grip on a bear", "It stays in the machine"],
+      ["On a draw", "Both entries come back"],
+      ["Luck", "None. There are no dice, only what you and your rival chose"],
     ],
     play: "Play Blind Claw",
   },
@@ -142,7 +143,7 @@ export default function DocsPage() {
         </nav>
 
         <section id="start" className={styles.card}>
-          <h2>A match in four steps</h2>
+          <h2>A Face-Off in four steps</h2>
           <ol className={styles.steps}>
             {STEPS.map(([title, text]) => (
               <li key={title}>
@@ -156,8 +157,8 @@ export default function DocsPage() {
         <section id="machines" className={styles.card}>
           <h2>The machines</h2>
           <p>
-            Face-Off and Blind Claw play the same way, and what changes is why you play.{" "}
-            <a href="#yield">Yield Catcher</a> is a game of its own.
+            Face-Off and Blind Claw are duels against a rival. <a href="#yield">Yield Catcher</a> is one you set and
+            come back to.
           </p>
           <div className={styles.machines}>
             {MACHINES.map((machine) => (
@@ -183,8 +184,8 @@ export default function DocsPage() {
             ))}
           </div>
           <p className={styles.note}>
-            Blind Claw entries are shared out: 60% to whoever stocked the prizes, 30% to ClawFi and 10% to a rewards
-            pool.
+            <strong>A thought for Blind Claw:</strong> three bears are enough to win, but a rival who guesses which three
+            can beat you. Keep changing your split.
           </p>
         </section>
 
@@ -221,7 +222,7 @@ export default function DocsPage() {
         </section>
 
         <section id="bears" className={styles.card}>
-          <h2>Meet the bears</h2>
+          <h2>Meet the Face-Off bears</h2>
           <ul className={styles.bears}>
             {TIERS.map((tier) => (
               <li key={tier}>
@@ -264,7 +265,7 @@ export default function DocsPage() {
         </section>
 
         <section id="winning" className={styles.card}>
-          <h2>Who wins</h2>
+          <h2>Who wins a Face-Off</h2>
           <ul className={styles.list}>
             <li>
               <strong>The rarer bear wins.</strong> Legendary beats Rare, Rare beats Common, and any bear beats an empty
@@ -310,16 +311,16 @@ export default function DocsPage() {
               <ul>
                 <li>The bear you aimed for</li>
                 <li>Your grip and steady hand</li>
-                <li>Your wager</li>
+                <li>Your Face-Off wager</li>
+                <li>How you shared your grip in Blind Claw</li>
                 <li>How many coins you have</li>
-                <li>What a prize you won is worth</li>
               </ul>
             </div>
             <div>
               <h3>Everyone sees</h3>
               <ul>
                 <li>Who won</li>
-                <li>Which bear was caught</li>
+                <li>Which bear was caught, or who took each one</li>
               </ul>
             </div>
           </div>

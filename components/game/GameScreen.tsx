@@ -25,7 +25,7 @@ const STEPS: { progress: MatchProgress; label: string }[] = [
   { progress: "working-out-result", label: "Who gets the bear?" },
 ];
 
-/** What a turn at Blind Claw costs, as the arena is deployed. */
+/** What a turn at the Sponsored machine costs, as the arena is deployed. */
 const ENTRY_FEE = 10;
 
 function describe(result: MatchResult, live: boolean, theme: MachineTheme): { title: string; detail: string } {
@@ -142,7 +142,7 @@ export function GameScreen({
 
       <aside className={styles.panel}>
         <header className={styles.intro}>
-          <h1 className={styles.heading}>{theme === "wager" ? "Face-Off" : "Blind Claw"}</h1>
+          <h1 className={styles.heading}>{theme === "wager" ? "Face-Off" : "The Sponsored machine"}</h1>
           <p className={styles.sub}>
             {theme === "wager"
               ? "Two claws, one winner. Your aim, strength and wager stay secret."

@@ -1,0 +1,81 @@
+/* What Blind Claw adds to the Face-Off panel: a row of grip for each bear. */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+}
+
+.row[data-picked="true"] {
+  border-color: var(--coral);
+  background: #fdeae6;
+}
+
+.row img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.number {
+  width: 100%;
+  padding: 5px 2px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-align: center;
+  appearance: textfield;
+}
+
+.number::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.number:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  font-size: 0.92rem;
+}
+
+.left span {
+  margin-right: auto;
+}
+
+.extra {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.extra summary {
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.extra button {
+  margin-left: 6px;
+}

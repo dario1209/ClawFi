@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { ART } from "@/lib/art";
+import type { Take } from "@/lib/blind/rules";
 import {
   LAYOUT,
   nearestSlot,
@@ -14,6 +15,7 @@ import {
   type Outcome,
   type Side,
 } from "@/lib/claw/choreography";
+import { contestFrame, contestLength, type ContestFrame } from "@/lib/claw/contest";
 import { advance, alongCable, restingClaw, type ClawState, type ClawTarget } from "@/lib/claw/motion";
 import { BEARS, SLOTS, TIER_NAMES, type Slot } from "@/lib/game/rules";
 import styles from "./machine.module.css";
@@ -22,7 +24,17 @@ import styles from "./machine.module.css";
 export type Scene =
   | { kind: "aim"; slot: Slot | null }
   | { kind: "locked"; slot: Slot }
-  | ({ kind: "reveal" } & Outcome);
+  | ({ kind: "reveal" } & Outcome)
+  /** Blind Claw's reveal: who took each of the five bears. */
+  | { kind: "contest"; takes: readonly Take[] };
+
+/** How one bear is painted and labelled, for a game whose bears are not ranked. */
+export type BearLook = { image: string; tint?: string; tag: string; tone?: Take };
+
+const RANKED: readonly BearLook[] = BEARS.map((bear) => ({
+  image: ART.bears[bear.tier],
+  tag: `${bear.slot} · ${TIER_NAMES[bear.tier]}`,
+}));
 
 export type MachineTheme = "wager" | "sponsored";
 
@@ -46,6 +58,9 @@ export function Machine({
   onPick,
   onDrop,
   onRevealed,
+  onDecided,
+  looks = RANKED,
+  celebrate = false,
 }: {
   scene: Scene;
   theme: MachineTheme;
@@ -54,6 +69,11 @@ export function Machine({
   /** Present while the red button does something. */
   onDrop?: () => void;
   onRevealed?: () => void;
+  /** Told, during a contest, which bears can now be shown as taken. */
+  onDecided?: (slots: Slot[]) => void;
+  /** Left to right. The ranked bears unless a game says otherwise. */
+  looks?: readonly BearLook[];
+  celebrate?: boolean;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const parts = useRef(new Map<string, SVGElement>());
@@ -63,9 +83,9 @@ export function Machine({
   };
 
   // The animation loop reads the latest scene from here, so it never restarts when the scene changes.
-  const live = useRef({ scene, onRevealed, onPick, onDrop });
+  const live = useRef({ scene, onRevealed, onDecided, onPick, onDrop });
   useEffect(() => {
-    live.current = { scene, onRevealed, onPick, onDrop };
+    live.current = { scene, onRevealed, onDecided, onPick, onDrop };
   });
   /** Where the player is dragging the claw to, or null when it snaps to the chosen bear. */
   const aim = useRef<number | null>(null);
@@ -79,13 +99,38 @@ export function Machine({
     };
     let revealStart: number | null = null;
     let announced = false;
+    let contest: readonly Take[] | null = null;
+    let shown = 0;
     let previous = performance.now();
     let request = 0;
 
     const set = (name: string, attribute: string, value: string) => parts.current.get(name)?.setAttribute(attribute, value);
 
-    function targets(now: number): Frame {
+    function targets(now: number): Frame | ContestFrame {
       const current = live.current.scene;
+      if (current.kind === "contest") {
+        if (contest !== current.takes) {
+          contest = current.takes;
+          revealStart = now;
+          announced = false;
+          shown = 0;
+        }
+        const seconds = still.matches ? contestLength(contest) : (now - revealStart!) / 1000;
+        const frame = contestFrame(contest, seconds);
+        if (frame.decided.length !== shown) {
+          shown = frame.decided.length;
+          live.current.onDecided?.(frame.decided);
+        }
+        if (!announced && seconds >= contestLength(contest)) {
+          announced = true;
+          live.current.onRevealed?.();
+        }
+        return frame;
+      }
+      if (contest) {
+        contest = null;
+        revealStart = null;
+      }
       const yours = current.kind === "reveal" ? current.yourSlot : current.slot;
       const park: ClawTarget = { x: parkFor(yours), length: LAYOUT.rest, grip: 0, tremble: 0.04 };
       if (current.kind === "reveal") {
@@ -112,6 +157,10 @@ export function Machine({
       return { you: { x, length: LAYOUT.rest, grip: 0, tremble: 0.04 }, them: park, held: null };
     }
 
+    /** A claw as drawn. A contest moves fast, so its swing is calmed to keep the bears inside the cabinet. */
+    const swung = (side: Side): ClawState =>
+      live.current.scene.kind === "contest" ? { ...claws[side], angle: claws[side].angle * 0.3 } : claws[side];
+
     function draw(now: number) {
       const seconds = (now - previous) / 1000;
       previous = now;
@@ -122,7 +171,7 @@ export function Machine({
         claws[side] = still.matches
           ? { ...restingClaw(target.x, target.length), grip: target.grip }
           : advance(claws[side], target, seconds);
-        const state = claws[side];
+        const state = swung(side);
         const end = alongCable(state, railY, 0);
         set(`${side}.trolley`, "transform", `translate(${state.x} ${railY})`);
         for (const rod of ["rod", "shine"]) {
@@ -137,12 +186,14 @@ export function Machine({
 
       const current = live.current.scene;
       // The rival is not there while you aim, a shadow while you both wait, and solid when it takes a bear.
-      const rival = current.kind === "aim" ? "0" : current.kind === "reveal" && current.winner === "opponent" ? "1" : "0.38";
+      const solid = current.kind === "contest" || (current.kind === "reveal" && current.winner === "opponent");
+      const rival = current.kind === "aim" ? "0" : solid ? "1" : "0.38";
       set("them", "opacity", rival);
 
       for (const slot of SLOTS) {
-        if (frame.held?.slot === slot) {
-          const state = claws[frame.held.by];
+        const holder = "holds" in frame ? frame.holds[slot] : frame.held?.slot === slot ? frame.held.by : undefined;
+        if (holder) {
+          const state = swung(holder);
           const grip = alongCable(state, railY, LAYOUT.holdAt);
           set(
             `bear.${slot}`,
@@ -218,8 +269,8 @@ export function Machine({
     },
   });
 
-  const picked = scene.kind === "aim" ? scene.slot : scene.kind === "locked" ? scene.slot : scene.yourSlot;
-  const won = scene.kind === "reveal" && scene.winner === "you";
+  const picked = scene.kind === "contest" ? null : scene.kind === "reveal" ? scene.yourSlot : scene.slot;
+  const won = celebrate || (scene.kind === "reveal" && scene.winner === "you");
 
   const claw = (side: Side) => (
     <g ref={part(side)} className={side === "them" ? styles.rival : undefined}>
@@ -316,20 +367,35 @@ export function Machine({
         </g>
       ))}
 
-      {won && <circle cx={slotX[3]} cy={610} r={260} fill="url(#bloom)" className={styles.bloom} />}
+      {won && (
+        <circle
+          cx={slotX[3]}
+          cy={610}
+          r={260}
+          fill="url(#bloom)"
+          className={styles.bloom}
+          // A contest is already over when it is won, so there is nothing to wait for.
+          style={celebrate ? { animationDelay: "0s" } : undefined}
+        />
+      )}
 
       {BEARS.map((bear) => (
         <g key={bear.slot} ref={part(`bear.${bear.slot}`)} transform={`translate(${slotX[bear.slot]} ${floorY})`}>
-          <image
-            href={ART.bears[bear.tier]}
-            x={-BEAR.width / 2}
-            y={-BEAR.height}
-            width={BEAR.width}
-            height={BEAR.height}
+          <g
             className={styles.bear}
             data-picked={picked === bear.slot}
+            data-tone={looks[bear.slot - 1].tone}
             style={{ animationDelay: `${bear.slot * -0.7}s` }}
-          />
+          >
+            <image
+              href={looks[bear.slot - 1].image}
+              x={-BEAR.width / 2}
+              y={-BEAR.height}
+              width={BEAR.width}
+              height={BEAR.height}
+              style={{ filter: looks[bear.slot - 1].tint }}
+            />
+          </g>
         </g>
       ))}
 
@@ -345,10 +411,10 @@ export function Machine({
       />
 
       {BEARS.map((bear) => (
-        <g key={bear.slot} className={styles.tag} data-picked={picked === bear.slot} data-tier={bear.tier}>
+        <g key={bear.slot} className={styles.tag} data-picked={picked === bear.slot} data-tone={looks[bear.slot - 1].tone}>
           <rect x={slotX[bear.slot] - 66} y={floorY - 2} width={132} height={32} rx={16} />
           <text x={slotX[bear.slot]} y={floorY + 20} textAnchor="middle">
-            {bear.slot} · {TIER_NAMES[bear.tier]}
+            {looks[bear.slot - 1].tag}
           </text>
         </g>
       ))}

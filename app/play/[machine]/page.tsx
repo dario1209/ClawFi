@@ -15,7 +15,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ machine: string }> }): Promise<Metadata> {
   const { machine } = await params;
   return {
-    title: `${machine === "sponsored" ? "Blind Claw" : "Face-Off"} · ClawFi`,
+    title: `${machine === "sponsored" ? "Sponsored machine" : "Face-Off"} · ClawFi`,
     description: "Pick a bear, split your strength and drop the claw.",
   };
 }

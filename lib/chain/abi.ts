@@ -131,3 +131,18 @@ export const MONEY_ABI = [
   "function setOperator(address operator, uint48 until)",
   "function isOperator(address holder, address spender) view returns (bool)",
 ] as const;
+
+export const BLIND_CLAW_ABI = [
+  "function tokens() view returns (address[], uint64[])",
+  "function matchCount() view returns (uint256)",
+  "function decryptTimeout() view returns (uint48)",
+  "function openMatches(uint8 token) view returns (uint256[])",
+  "function matchesOf(address player) view returns (uint256[])",
+  "function matchInfo(uint256 matchId) view returns (address ownerA, address ownerB, uint8 token, uint8 status, uint48 deadline, uint8 takenA, uint8 takenB)",
+  "function takenHandles(uint256 matchId) view returns (bytes32 takenA, bytes32 takenB)",
+  "function open(uint8 token, bytes32[5] grip, bytes inputProof) returns (uint256)",
+  "function answer(uint256 matchId, bytes32[5] grip, bytes inputProof)",
+  "function finalize(uint256 matchId, bytes abiEncodedCleartexts, bytes decryptionProof)",
+  "function cancel(uint256 matchId)",
+  "event Opened(uint256 indexed matchId, address indexed player, uint8 indexed token)",
+];

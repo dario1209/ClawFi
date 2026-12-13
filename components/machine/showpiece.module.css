@@ -41,7 +41,7 @@
 }
 
 /* Each bear keeps its own time. */
-.showpiece[data-name="sponsored"] :is(.breathe, .tilt, .hop, .blink) {
+.showpiece[data-name="blind"] :is(.breathe, .tilt, .hop, .blink) {
   animation-delay: -3.1s;
 }
 

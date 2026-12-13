@@ -1,7 +1,7 @@
 import { ART } from "@/lib/art";
 import styles from "./showpiece.module.css";
 
-export type ShowpieceName = "wager" | "sponsored" | "yield";
+export type ShowpieceName = "wager" | "blind" | "yield";
 
 /** The cabinet picture's size. Layer boxes are in its pixels, as written by scripts/cut-placeholder-art.mjs. */
 const SIZE = { width: 948, height: 1552 };
@@ -27,8 +27,8 @@ const HINGES = { "prong-left": { x: 394, y: 621 }, "prong-right": { x: 458, y: 6
 
 /** One of the painted machines, with a bear that lives in it and a claw that can grab. */
 export function Showpiece({ name, grabbing }: { name: ShowpieceName; grabbing: boolean }) {
-  // The Sponsored cabinet is the Wager one mirrored, so every position is mirrored with it.
-  const mirrored = name === "sponsored";
+  // Blind Claw's cabinet is the Face-Off one mirrored, so every position is mirrored with it.
+  const mirrored = name === "blind";
   const across = (x: number) => (mirrored ? SIZE.width - x : x);
   const origin = (point: { x: number; y: number }) => ({ transformOrigin: `${across(point.x)}px ${point.y}px` });
   const fur = mirrored ? "#e8d7b0" : "#fdcfb9";

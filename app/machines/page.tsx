@@ -10,7 +10,7 @@ import styles from "./machines.module.css";
 export const metadata: Metadata = {
   title: "Choose a machine · ClawFi",
   description:
-    "Three claw machines in one painted world. Face a rival, try for a hidden prize, or set a claw and catch what others let go.",
+    "Three claw machines in one painted world. Duel for a bear, outguess a rival, or set a claw and catch what others let go.",
 };
 
 const MACHINES = [
@@ -21,10 +21,10 @@ const MACHINES = [
     tag: "Winner takes the pot",
   },
   {
-    id: "sponsored",
+    id: "blind",
     name: "Blind Claw",
-    line: "A fixed entry, and a hidden prize behind every bear.",
-    tag: "A prize behind every bear",
+    line: "Share 100 grip between five bears in secret. Take more of them than your rival.",
+    tag: "Outguess your rival",
   },
   {
     id: "yield",

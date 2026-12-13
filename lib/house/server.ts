@@ -13,7 +13,9 @@ import { ethersArena, readFresh, send, SPONSORED_MACHINE_ID, WAGER_MACHINE_ID } 
 import type { Relayer } from "../match/relayer";
 import { allowArena, readStakeTokens, TOKEN_UNIT, toUnits, wagerOptions } from "../match/tokens";
 import { readParts, type Actor } from "../yield/actions";
+import { finishMatch } from "../blind/actions";
 import { playAutoplayRound } from "./autoplay";
+import { answerAsComputer, restockSplits, sweepMatches, type BlindHouseDeps } from "./blind";
 import { restockSponsor } from "./sponsor";
 import { answerChallenge, restockPool, sweep, type HouseDeps } from "./turn";
 import { settleWaiting, supplyMachine } from "./yield";
@@ -124,7 +126,12 @@ async function openHouse(key: string) {
       readPrivate: (handles) => readPrivate(instance, wallet, config.arena, handles),
     });
 
-  return { deps, tokens, topUpCoins, topUpTokens, autoplay };
+  const machine = process.env.NEXT_PUBLIC_BLIND_ADDRESS;
+  const blind: BlindHouseDeps | null = machine
+    ? { machine, address: wallet.address, signer, relayer: async () => instance }
+    : null;
+
+  return { deps, tokens, topUpCoins, topUpTokens, autoplay, blind };
 }
 
 let house: ReturnType<typeof openHouse> | null = null;
@@ -144,6 +151,20 @@ export async function answerAsHouse(matchId: bigint): Promise<boolean> {
   if (!ready) return false;
   await answerChallenge(ready.deps, matchId);
   return true;
+}
+
+/** Answers a player's Blind Claw split, or returns false when the computer or the machine is not set up. */
+export async function answerBlindAsHouse(matchId: bigint): Promise<boolean> {
+  const ready = await getHouse();
+  if (!ready?.blind) return false;
+  await answerAsComputer(ready.blind, matchId);
+  return true;
+}
+
+/** Pays out an answered Blind Claw match. Does nothing if it is not waiting for that. */
+export async function settleBlind(matchId: bigint): Promise<void> {
+  const ready = await getHouse();
+  if (ready?.blind) await finishMatch(ready.blind, matchId);
 }
 
 /** Tops up the accounts the server sends from, out of the funder, before they run short. */
@@ -232,6 +253,11 @@ async function upkeep() {
   await step("coins", ready.topUpCoins);
   await step("payouts", () => sweep(ready.deps));
   await step("tokens", ready.topUpTokens);
+  const { blind } = ready;
+  if (blind) {
+    await step("blind claw payouts", () => sweepMatches(blind));
+    await step("blind claw splits", () => restockSplits(blind));
+  }
   await step("wager challenges", () => restockPool(ready.deps, WAGER_MACHINE_ID, POOL[WAGER_MACHINE_ID]));
   // One step each, so a token that fails does not hold up the others.
   for (const { index, name } of ready.tokens.slice(1)) {
