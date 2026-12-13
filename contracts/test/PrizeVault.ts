@@ -484,10 +484,6 @@ describe("PrizeVault and the Sponsored machine", function () {
   describe("configuration and access", function () {
     it("keeps Wager and Sponsored entry points apart", async function () {
       await stockAll();
-      const input = await fhevm
-        .createEncryptedInput(arenaAddress, alice.address)
-        .add64(10n * COIN)
-        .encrypt();
       const s = await sealMove(arenaAddress, alice, NEVER_GRABS);
       const staked = await fhevm
         .createEncryptedInput(arenaAddress, alice.address)

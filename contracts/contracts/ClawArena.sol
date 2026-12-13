@@ -66,6 +66,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     uint8 public constant BUDGET = 100;
     /// @dev Rolls are drawn in [0, ROLL_BOUND). FHE random bounds must be a power of two.
     uint8 public constant ROLL_BOUND = 128;
+    /// @dev The least time between two autoplay matches of one agent, so a budget is never spent in a rush.
+    uint48 public constant AUTOPLAY_GAP = 2 minutes;
 
     struct Machine {
         PrizeType prizeType;
@@ -135,6 +137,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         address owner;
         address operator;
         uint48 until;
+        uint48 nextAt; // the earliest the next autoplay match may be answered
         euint64 perMatch;
         euint64 remaining;
         euint8 style;
@@ -194,6 +197,7 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
     error SameAgent();
     error NotInMatch(uint256 agentId);
     error NoAutoplay(uint256 agentId);
+    error AutoplayTooSoon(uint48 nextAt);
     error TooEarly(uint48 deadline);
     error NotCreator();
 
@@ -402,6 +406,8 @@ contract ClawArena is ZamaEthereumConfig, Ownable, ReentrancyGuard {
         if (msg.sender != a.operator || block.timestamp > a.until || registry.ownerOf(agentId) != owner) {
             revert NoAutoplay(agentId);
         }
+        if (block.timestamp < a.nextAt) revert AutoplayTooSoon(a.nextAt);
+        a.nextAt = uint48(block.timestamp) + AUTOPLAY_GAP;
         Match storage m = _openMatch(matchId, agentId);
         if (_machines[m.machineId].prizeType != PrizeType.Pot) revert WrongPrizeType(m.machineId);
 

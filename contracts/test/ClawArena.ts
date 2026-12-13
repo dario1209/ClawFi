@@ -552,6 +552,7 @@ describe("ClawArena", function () {
       const matchId = await open(carol, challenger, 100n * COIN, CERTAIN_GRAB(1));
       await autoplay(matchId);
       await resolve(matchId);
+      await time.increase(120);
       return matchId;
     }
 
@@ -592,6 +593,16 @@ describe("ClawArena", function () {
         arena,
         "NotAuthorized",
       );
+    });
+
+    it("leaves a gap between matches, whoever is asking", async function () {
+      await allow(20n * COIN, 50n * COIN);
+      const first = await open(carol, challenger, 1n * COIN);
+      const second = await open(carol, challenger, 1n * COIN);
+      await autoplay(first);
+      await expect(autoplay(second)).to.be.revertedWithCustomError(arena, "AutoplayTooSoon");
+      await time.increase(120);
+      await autoplay(second);
     });
 
     it("stops at once when switched off", async function () {
