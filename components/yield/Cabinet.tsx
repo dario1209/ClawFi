@@ -154,7 +154,7 @@ export function Cabinet({ caught, room, now, busy, onPatch, onCollect, onBuy, on
         </Sheet>
       )}
       {caring.length > 0 && patients}
-      <section className={styles.parlor} style={{ backgroundImage: `url(${ART.cabinet.backdrop})` }}>
+      <section className={styles.parlor}>
         <p className={styles.purse}>
           <Crystal /> {room.crystals} crystals
         </p>

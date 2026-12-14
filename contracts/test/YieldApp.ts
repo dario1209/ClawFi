@@ -15,7 +15,7 @@ import { settleWaiting, supplyMachine } from "../../lib/house/yield";
 import type { Relayer } from "../../lib/match/relayer";
 import { readParts, type Actor } from "../../lib/yield/actions";
 import { createLiveYield } from "../../lib/yield/live";
-import { priceOf } from "../../lib/yield/types";
+import { priceOf, UNIT } from "../../lib/yield/types";
 
 const USDC = 1_000_000n;
 
@@ -92,38 +92,47 @@ describe("the Yield Catcher app against the contracts", function () {
     });
     const steps: string[] = [];
     const progress = (step: string) => void steps.push(step);
+    const closeCases = async () => {
+      const closing = (await live.load()).bears.flatMap((found) => (found?.case ? [found.case.closesAt] : []));
+      await time.increaseTo(Math.max(...closing));
+      await settleWaiting(actor);
+    };
 
     expect(await live.visits()).to.deep.eq([]); // a first visit has nothing to look back on
     let seen = await live.load();
     expect(seen.money).to.eq(0n);
-    expect(seen.slots.filter(Boolean)).to.have.length(4);
-    expect(seen.bears.filter(Boolean)).to.have.length(3);
+    expect([seen.rail.length, seen.waiting, seen.nextClawFee]).to.deep.eq([4, 4, UNIT]);
+    expect(seen.bears.filter((found) => found?.case)).to.have.length(3);
     // Nobody else's percentage or money reaches the player, and the server's claws left its own bears alone.
-    for (const claw of seen.slots.filter(Boolean)) expect([claw!.mine, claw!.percent]).to.deep.eq([false, undefined]);
+    for (const claw of seen.rail) expect([claw.mine, claw.percent]).to.deep.eq([false, undefined]);
 
-    await expect(live.setClaw(3, 90, 500n * USDC, progress)).to.be.rejectedWith("that much claw money");
-    await live.topUp();
-    expect((await live.load()).money).to.eq(1_000n * USDC);
-
-    await live.setClaw(3, 90, 800n * USDC, progress);
-    seen = await live.load();
-    const mine = seen.slots.find((claw) => claw?.mine)!;
-    expect([mine.percent, mine.locked, seen.money]).to.deep.eq([90, 800n * USDC, 200n * USDC]);
-
-    // ── Catch a waiting bear ──
+    // ── Investigate a case and send one sealed claw ──
     const bear = seen.bears.find(Boolean)!;
-    expect([bear.tried, bear.mine, bear.risk]).to.deep.eq([false, false, 3]);
-    const outcome = await live.tryBear(bear.id, mine.id, progress);
+    expect([bear.mine, bear.risk, bear.case!.claws]).to.deep.eq([false, 3, 0]);
+    expect(bear.case!.drawers).to.deep.eq([null, null, null, null]);
+    await expect(live.enterCase(bear.id, 90, 500n * USDC, progress)).to.be.rejectedWith("that much claw money");
+    await live.topUp();
+    expect(await live.openDrawer(bear.id, 0, progress)).to.eq(false);
+    expect(await live.openDrawer(bear.id, 2, progress)).to.eq(true); // 75 is in the third drawer
+    expect(await live.openDrawer(bear.id, 2, progress)).to.eq(true); // opening it again costs nothing
     const paid = priceOf(bear.worth, 90);
-    expect(outcome).to.deep.eq({ kind: "caught", color: bear.color, paid });
-    expect(steps).to.include("checking");
-    expect(asked).to.eq(1);
-
+    await live.enterCase(bear.id, 90, paid, progress);
     seen = await live.load();
-    expect(seen.money).to.eq(1_000n * USDC - paid);
+    const file = seen.bears.find((found) => found?.id === bear.id)!.case!;
+    expect(file.drawers).to.deep.eq([false, null, true, null]);
+    expect(file.myClaw).to.deep.eq({ percent: 90, locked: paid });
+    expect([file.claws, seen.money]).to.deep.eq([1, 1_000n * USDC - paid]);
+
+    // ── The case closes: the player's claw wins, and the bears nobody reached go home ──
+    await closeCases();
+    seen = await live.load();
+    expect(seen.bears.filter(Boolean)).to.have.length(0);
     expect(seen.caught).to.have.length(1);
     expect([seen.caught[0].state, seen.caught[0].paid]).to.deep.eq(["hurt", paid]);
     expect(seen.caught[0].collateral - seen.caught[0].debt).to.eq(bear.worth);
+    expect(await live.visits()).to.deep.eq([
+      { id: bear.id, color: bear.color, risk: 3, worth: bear.worth, caught: true, sealed: true },
+    ]);
 
     // ── Care for it, then collect ──
     await live.patch(bear.id);
@@ -137,44 +146,54 @@ describe("the Yield Catcher app against the contracts", function () {
     serverAnswers = false;
     const sold = await live.sell("edge", 40, progress);
     expect(sold.kind).to.eq("sold");
+    expect(steps).to.include("checking");
+    expect(asked).to.be.greaterThan(0);
     seen = await live.load();
     expect(seen.checking).to.eq(null);
     expect(seen.sold.map((sale) => sale.received)).to.deep.eq([172n * USDC]); // 90% of 200, less ClawFi's 8
     serverAnswers = true;
 
-    // ── A minimum nobody meets leaves the bear waiting, and it can be taken back ──
-    expect((await live.sell("careful", 100, progress)).kind).to.eq("waiting");
+    // ── A minimum nobody meets opens a case, and the bear goes home when nobody reaches it ──
+    expect((await live.sell("careful", 100, progress)).kind).to.eq("case");
     seen = await live.load();
     const own = seen.bears.find((found) => found?.mine)!;
-    expect([own.minimum, own.risk]).to.deep.eq([100, 1]);
-    await live.withdrawBear(own.id);
-    expect((await live.load()).bears.filter(Boolean)).to.have.length(2);
+    expect([own.minimum, own.risk, own.case!.misses, own.case!.claws]).to.deep.eq([100, 1, 3, 0]);
+    await closeCases();
+    expect((await live.load()).bears.filter(Boolean)).to.have.length(0);
 
-    // ── A claw that waits gets something new to try for ──
-    await supply();
+    // ── A claw that waits gets something new to be compared with ──
     await live.topUp();
     await live.setClaw(3, 100, 900n * USDC, progress);
-    const before = (await live.load()).bears.filter(Boolean).map((found) => found!.id);
-    await time.increase(11 * 60);
-    expect((await supply()).bears).to.eq(1);
     seen = await live.load();
-    expect(seen.caught).to.have.length(2); // the bear that arrived was compared with the waiting claw
-    // Coming back shows that bear, the claw going for it and the catch.
-    const missed = await live.visits();
-    expect(missed.at(-1)).to.deep.include({ lunged: true, caught: true, risk: 3 });
+    const mine = seen.rail.find((claw) => claw.mine)!;
+    expect([mine.percent, mine.locked]).to.deep.eq([100, 900n * USDC]);
+    expect((await supply()).bears).to.eq(2);
+    seen = await live.load();
+    expect(seen.caught).to.have.length(2); // the first bear to arrive was compared with the waiting claw
+    expect(await live.visits()).to.have.nested.property("[0].sealed", false);
     expect(await live.visits()).to.deep.eq([]);
     expect(seen.album).to.have.length(2);
     expect(await live.record()).to.deep.eq([
       { percent: 90, caught: true },
       { percent: 100, caught: true },
     ]);
-    expect(seen.bears.filter(Boolean).map((found) => found!.id)).to.not.deep.eq(before);
 
-    // ── Expired claws are cleared and their money returned ──
+    // ── A sealed claw that does not win gets its money back ──
+    const open = seen.bears.find((found) => found?.case)!;
+    const before = seen.money!;
+    await live.enterCase(open.id, 10, priceOf(open.worth, 10), progress);
+    await closeCases();
+    seen = await live.load();
+    expect([seen.money, seen.refunds]).to.deep.eq([before, []]);
+    expect(await live.visits()).to.have.nested.property("[0].caught", false);
+
+    // ── An expired claw still holds its money until it is taken back ──
     await live.setClaw(1, 70, 50n * USDC, progress);
     const held = (await live.load()).money!;
     await time.increase(24 * 3600);
-    await supply();
-    expect((await live.load()).money).to.eq(held + 50n * USDC);
+    expect((await live.load()).refunds).to.have.length(1);
+    await live.reclaim();
+    seen = await live.load();
+    expect([seen.money, seen.refunds]).to.deep.eq([held + 50n * USDC, []]);
   });
 });

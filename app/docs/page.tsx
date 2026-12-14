@@ -69,24 +69,36 @@ const MACHINES = [
 const CATCHER_STEPS = [
   [
     "Set your claw",
-    "Choose the most risk you accept, your percentage, and the money you lock. It hangs in the machine for 24 hours.",
+    "Choose the most risk you accept, your percentage, and the money you lock. It hangs on the rail for 24 hours.",
   ],
-  ["Leave it", "A new bear is checked against every claw at once. The highest percentage that is enough catches it."],
-  ["Come back", "See the bears that came by while you were away, and whether your claw caught one."],
+  ["A bear arrives", "Every claw waiting is checked at once. The highest percentage that is enough catches it."],
+  [
+    "Or a case opens",
+    "If no claw catches it, you have ten minutes to investigate. Open clue drawers, then send one sealed claw.",
+  ],
   ["Look after it", "A caught bear arrives hurt. Patch it by paying off its loan, let it rest, then bring it home."],
 ] as const;
 
 const CATCHER_FACTS = [
   ["A bear is", "A position someone wants to sell. You see what it is worth and how risky it is"],
-  ["A claw costs", "1 test dollar, and it takes one of ten places"],
-  ["You pay", "Your own percentage of the bear's worth, only if you catch it"],
-  ["If you catch nothing", "Your locked money comes back to you"],
-  ["A bear still waiting", "A claw of yours gets one try on it"],
+  [
+    "A waiting claw costs",
+    "1 test dollar for the first 50 claws hung in 24 hours, then 0.10 more for each one after",
+  ],
+  [
+    "Why the price rises",
+    "It is a bonding curve, there to deter cheating: flooding the rail with claws gets expensive fast",
+  ],
+  ["A clue drawer", "Costs 0.25% of the bear’s worth, and tells only you whether the seller’s minimum is in its range"],
+  ["A claw in a case", "Costs 0.5% of the bear’s worth, or 1 test dollar if that is more. One for each player"],
+  ["You pay", "Your own percentage of the bear’s worth, only if you catch it"],
+  ["If you catch nothing", "Your locked money comes back to you. Fees do not"],
   [
     "If you sell",
-    "You name the least you will take. ClawFi takes 4% of the worth from the price, and nothing if it does not sell",
+    "Name the least you will take and pay a 1% listing fee. ClawFi takes 4% of the worth from the price if it sells",
   ],
-  ["Stays secret", "Percentages, locked money and minimums. A price is seen only by its buyer and seller"],
+  ["If it does not sell", "Your position comes back, and can return after a day"],
+  ["Stays secret", "Percentages, locked money, minimums and clues. A price is seen only by its buyer and seller"],
 ] as const;
 
 const TIERS: readonly Tier[] = [0, 1, 2];
@@ -192,8 +204,8 @@ export default function DocsPage() {
         <section id="yield" className={styles.card}>
           <h2>Yield Catcher</h2>
           <p>
-            Make a standing offer, go and do something else, and come back to see what you caught. Every number you
-            offer stays yours.
+            Leave a claw waiting and come back to see what you caught, or play detective on a bear nobody has caught
+            yet. Every number you offer stays yours.
           </p>
           <ol className={styles.steps}>
             {CATCHER_STEPS.map(([title, text]) => (

@@ -1,6 +1,6 @@
 "use client";
 
-/** The cards that open over the machine: setting a claw, putting a position up, and looking at a claw or a bear. */
+/** The cards that open over the machine: setting a claw, putting a position up, and looking at a claw. */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   MAX_PERCENT,
@@ -9,13 +9,11 @@ import {
   priceOf,
   RISK_NAMES,
   UNIT,
-  type BearView,
   type ClawView,
   type Offer,
   type Risk,
 } from "@/lib/yield/types";
-import { TEMPERS, temperOf } from "@/lib/yield/room";
-import { Bear, Claw } from "./art";
+import { Claw } from "./art";
 import { amount, timeLeft } from "./format";
 import styles from "./yield.module.css";
 
@@ -47,11 +45,14 @@ const percentOk = (value: number) => Number.isInteger(value) && value >= MIN_PER
 
 export function SetClaw({
   money,
+  fee,
   look,
   onTopUp,
   onSet,
 }: {
   money: bigint | null;
+  /** What hanging a claw costs now. */
+  fee: bigint;
   look: number;
   onTopUp: () => void;
   onSet: (risk: Risk, percent: number, locked: bigint) => void;
@@ -114,7 +115,10 @@ export function SetClaw({
       <button type="submit" className={styles.primary} disabled={!percentOk(share) || value === 0n || short}>
         Set claw
       </button>
-      <p className={styles.fine}>Waits 24 hours. Costs 1 test dollar. Money you do not spend comes back to you.</p>
+      <p className={styles.fine}>
+        Waits 24 hours. Hanging it now costs {amount(fee)} in test money, and the price rises when a great many claws are
+        hung in one day, to keep cheaters out. Money you do not spend comes back to you.
+      </p>
     </form>
   );
 }
@@ -130,8 +134,9 @@ export function Sell({ full, onSell }: { full: boolean; onSell: (offer: Offer["i
   return (
     <form onSubmit={submit} className={styles.form}>
       <p className={styles.fine}>
-        Put up a test loan and it becomes a bear. You only need to say the least you will take. If no claw reaches it,
-        the bear waits and you can take it back.
+        Put up a test loan and it becomes a bear. You only need to say the least you will take. If no waiting claw
+        reaches it, its case opens for ten minutes and players send sealed claws. If none reaches it then, the bear goes
+        home, and that position can be put up again after a day.
       </p>
       <fieldset>
         <legend>Your test position</legend>
@@ -154,7 +159,9 @@ export function Sell({ full, onSell }: { full: boolean; onSell: (offer: Offer["i
           <em>% · secret</em>
         </span>
       </label>
-      <p className={styles.fine}>ClawFi takes 4% of the position&apos;s worth out of the price. No sale, no fee.</p>
+      <p className={styles.fine}>
+        Putting it up costs 1% of its worth. If it sells, ClawFi also takes 4% of its worth out of the price.
+      </p>
       {full && <p className={styles.warn}>Five bears are already waiting. Try again when one has gone.</p>}
       <button type="submit" className={styles.primary} disabled={!percentOk(share) || full}>
         Put it in the machine
@@ -195,90 +202,6 @@ export function ClawCard({
         </button>
       ) : (
         <p className={styles.fine}>Another player&apos;s claw. Its numbers stay theirs.</p>
-      )}
-    </div>
-  );
-}
-
-export function BearCard({
-  bear,
-  claws,
-  name,
-  now,
-  onName,
-  onTry,
-  onWithdraw,
-  onSetClaw,
-}: {
-  bear: BearView;
-  /** The player's own claws. */
-  claws: ClawView[];
-  name: string;
-  now: number;
-  onName: (name: string) => void;
-  onTry: (bear: BearView, claw: ClawView) => void;
-  onWithdraw: (bear: BearView) => void;
-  onSetClaw: () => void;
-}) {
-  const [pokes, setPokes] = useState(0);
-  const able = claws.filter((claw) => bear.risk !== 0 && claw.risk >= bear.risk);
-  return (
-    <div className={styles.form}>
-      <button type="button" className={styles.poke} onClick={() => setPokes(pokes + 1)} aria-label="Say hello">
-        <span key={pokes} data-poked={pokes > 0}>
-          <Bear color={bear.color} mood={pokes > 2 ? "happy" : "calm"} />
-        </span>
-      </button>
-      <p className={styles.temper}>
-        <strong>{TEMPERS[temperOf(bear.id)].name}.</strong> {TEMPERS[temperOf(bear.id)].line}
-      </p>
-      <label>
-        <span>Name this bear</span>
-        <span className={styles.field}>
-          <input
-            defaultValue={name}
-            maxLength={20}
-            placeholder="Only you see it"
-            onBlur={(e) => onName(e.target.value)}
-          />
-        </span>
-      </label>
-      <dl className={styles.facts}>
-        <dt>Worth</dt>
-        <dd>{amount(bear.worth)}</dd>
-        <dt>Risk</dt>
-        <dd>{bear.risk ? RISK_NAMES[bear.risk] : "Not for sale any more"}</dd>
-        <dt>Funds unlock</dt>
-        <dd>{bear.unlockAt > now ? `in ${timeLeft(bear.unlockAt, now)}` : "now"}</dd>
-        <dt>Minimum</dt>
-        <dd>{bear.mine ? `${bear.minimum ?? "…"}%` : "secret"}</dd>
-      </dl>
-      {bear.mine ? (
-        <button type="button" className={styles.secondary} onClick={() => onWithdraw(bear)}>
-          Take my bear back
-        </button>
-      ) : bear.tried ? (
-        <p className={styles.fine}>You have had your one try on this bear.</p>
-      ) : able.length > 0 ? (
-        <>
-          <p className={styles.fine}>
-            You get one try on this bear, with one of your claws. You pay your own percentage.
-          </p>
-          {able.map((claw) => (
-            <button type="button" key={claw.id.toString()} className={styles.primary} onClick={() => onTry(bear, claw)}>
-              Try with my {claw.percent ?? "…"}% claw
-            </button>
-          ))}
-        </>
-      ) : (
-        <>
-          <p className={styles.fine}>
-            {claws.length > 0 ? "None of your claws takes this much risk." : "You have no claw in the machine yet."}
-          </p>
-          <button type="button" className={styles.primary} onClick={onSetClaw}>
-            Set a claw
-          </button>
-        </>
       )}
     </div>
   );

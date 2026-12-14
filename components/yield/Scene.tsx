@@ -1,19 +1,15 @@
-/** The machine as a yard: claws swaying under the dome, and bears lounging below them on cloud cushions. */
-import type { RefObject } from "react";
+/** The machine as a yard at dusk: claws swaying under the dome, and bears lounging below them on cloud cushions. */
 import { ART } from "@/lib/art";
 import type { Room } from "@/lib/yield/room";
-import { COLOR_NAMES, RISK_NAMES, type BearView, type ClawView, type Snapshot } from "@/lib/yield/types";
+import { COLOR_NAMES, RAIL_SHOWN, RISK_NAMES, type BearView, type ClawView, type Snapshot } from "@/lib/yield/types";
 import { Bear, Claw } from "./art";
-import { amount } from "./format";
+import { amount, timeLeft } from "./format";
 import styles from "./yield.module.css";
 
 type Props = {
   snapshot: Snapshot;
   room: Room;
   now: number;
-  /** A claw or bear that is in the middle of a catch, so it is drawn by the lunge instead. */
-  away: { claw: bigint; color: number } | null;
-  stage: RefObject<HTMLDivElement | null>;
   onClaw: (claw: ClawView) => void;
   onFree: () => void;
   onBear: (bear: BearView) => void;
@@ -22,12 +18,20 @@ type Props = {
 
 const CLAW_LIFE_SECONDS = 24 * 60 * 60;
 
-export function Scene({ snapshot, room, now, away, stage, onClaw, onFree, onBear, onEmpty }: Props) {
-  const { slots, bears, checking } = snapshot;
-  const taken = slots.filter(Boolean).length;
+/** What a bear is up to, in a few words for its tag. */
+function doing(bear: BearView, now: number): string {
+  if (!bear.case) return "Being checked";
+  return bear.case.closesAt > now ? `Case open · ${timeLeft(bear.case.closesAt, now)}` : "Case closing";
+}
+
+export function Scene({ snapshot, room, now, onClaw, onFree, onBear, onEmpty }: Props) {
+  const { rail, waiting, bears, checking } = snapshot;
+  const places = Array.from({ length: RAIL_SHOWN }, (_, i) => rail[i] ?? null);
+  const more = waiting - rail.length;
+  const claws = `${waiting} ${waiting === 1 ? "claw" : "claws"} waiting`;
   return (
-    <div className={styles.glass} ref={stage} data-checking={checking !== null}>
-      <div className={styles.backdrop} style={{ backgroundImage: `url(${ART.cabinet.backdrop})` }} />
+    <div className={styles.glass} data-checking={checking !== null}>
+      <div className={styles.sky} />
       {/* eslint-disable-next-line @next/next/no-img-element -- painted cabinet part */}
       <img className={styles.dome} src={ART.cabinet.dome} alt="" />
       {/* eslint-disable-next-line @next/next/no-img-element -- painted cabinet part */}
@@ -35,16 +39,15 @@ export function Scene({ snapshot, room, now, away, stage, onClaw, onFree, onBear
       {/* eslint-disable-next-line @next/next/no-img-element -- painted cabinet part */}
       <img className={styles.column} src={ART.cabinet.column} alt="" />
 
-      <ol className={styles.rail} aria-label={`${taken} of 10 claws are waiting to buy`}>
-        {slots.map((claw, i) => (
+      <ol className={styles.rail} aria-label={`${claws} to buy`}>
+        {places.map((claw, i) => (
           <li key={claw?.id.toString() ?? `free-${i}`} className={styles.slot}>
             {claw ? (
               <button
                 type="button"
                 className={styles.clawButton}
                 data-mine={claw.mine}
-                data-claw={claw.id.toString()}
-                style={{ animationDelay: `-${i * 0.7}s`, visibility: away?.claw === claw.id ? "hidden" : undefined }}
+                style={{ animationDelay: `-${i * 0.7}s` }}
                 onClick={() => onClaw(claw)}
               >
                 <span className={styles.cord} />
@@ -65,7 +68,7 @@ export function Scene({ snapshot, room, now, away, stage, onClaw, onFree, onBear
                 )}
               </button>
             ) : (
-              <button type="button" className={styles.free} onClick={onFree} aria-label={`Set a claw in slot ${i + 1}`}>
+              <button type="button" className={styles.free} onClick={onFree} aria-label="Set a claw">
                 <span className={styles.cord} />
                 <span className={styles.ring}>+</span>
               </button>
@@ -86,7 +89,6 @@ export function Scene({ snapshot, room, now, away, stage, onClaw, onFree, onBear
                 data-checking={checking === bear.id}
                 data-mine={bear.mine}
                 onClick={() => onBear(bear)}
-                style={{ visibility: away?.color === color ? "hidden" : undefined }}
               >
                 <span className={styles.drop}>
                   <Bear color={color} delay={color * 1.7} />
@@ -97,16 +99,12 @@ export function Scene({ snapshot, room, now, away, stage, onClaw, onFree, onBear
                   <span className={styles.risk} data-risk={bear.risk}>
                     {bear.risk ? RISK_NAMES[bear.risk] : "Closed"}
                   </span>
+                  <small data-open={Boolean(bear.case)}>{doing(bear, now)}</small>
                   {bear.mine && <small>yours</small>}
                 </span>
               </button>
             ) : (
-              <button
-                type="button"
-                className={styles.emptySpot}
-                onClick={onEmpty}
-                style={{ visibility: away?.color === color ? "hidden" : undefined }}
-              >
+              <button type="button" className={styles.emptySpot} onClick={onEmpty}>
                 <span>
                   Room for {COLOR_NAMES[color] === "orange" ? "an" : "a"} {COLOR_NAMES[color]} bear
                 </span>
@@ -117,7 +115,7 @@ export function Scene({ snapshot, room, now, away, stage, onClaw, onFree, onBear
       </ul>
 
       <p className={styles.checking} role="status">
-        {checking !== null ? "The claws are looking…" : `${taken} of 10 claws waiting`}
+        {checking !== null ? "The claws are looking…" : more > 0 ? `${claws} · +${more} more` : claws}
       </p>
     </div>
   );

@@ -105,8 +105,8 @@ export async function allowMachine(actor: Actor): Promise<void> {
 export async function mintMoney(actor: Actor, privately: bigint, openly: bigint): Promise<void> {
   const { address, parts, signer } = actor;
   const c = contracts(parts, signer);
-  const steps = [() => c.dollars.mint(address, privately + openly, { gasLimit: 120_000 })];
-  if (privately > 0n) steps.push(() => c.money.wrap(address, privately, { gasLimit: 600_000 }));
+  const steps = [() => c.dollars.mint(address, privately + openly, { gasLimit: 300_000 })];
+  if (privately > 0n) steps.push(() => c.money.wrap(address, privately, { gasLimit: 2_000_000 }));
   await together(signer, steps);
 }
 
@@ -119,8 +119,8 @@ export async function openPosition(
   const { address, parts, signer } = actor;
   const c = contracts(parts, signer);
   const sent: ContractTransactionResponse[] = [];
-  sent.push(await c.asset.mint(address, offer.collateral, { gasLimit: 120_000 }));
-  sent.push(await c.loans.open(offer.collateral, offer.debt, lockSeconds, { gasLimit: 400_000 }));
+  sent.push(await c.asset.mint(address, offer.collateral, { gasLimit: 300_000 }));
+  sent.push(await c.loans.open(offer.collateral, offer.debt, lockSeconds, { gasLimit: 1_500_000 }));
   const receipts = await Promise.all(sent.map((response) => response.wait()));
   for (const log of receipts[1]?.logs ?? []) {
     const parsed = c.loans.interface.parseLog(log);
@@ -144,65 +144,93 @@ export const sealClaw = (actor: Actor, percent: number, locked: bigint) =>
 
 export const sealMinimum = (actor: Actor, minimum: number) => seal(actor, (input) => void input.add8(minimum));
 
-export async function hangClaw(actor: Actor, risk: Risk, sealed: Sealed): Promise<void> {
+export async function hangClaw(actor: Actor, risk: Risk, sealed: Sealed, maxFee: bigint): Promise<void> {
   const { catcher } = contracts(actor.parts, actor.signer);
   const [percent, amount] = sealed.handles;
-  await send(actor.signer, () => catcher.setClaw(risk, percent, amount, sealed.proof));
+  await send(actor.signer, () => catcher.setClaw(risk, percent, amount, sealed.proof, maxFee));
 }
 
-/** The number of the comparison a confirmed step started, or 0. */
-function comparisonIn(catcher: Contract, logs: readonly { topics: readonly string[]; data: string }[]): bigint {
-  for (const log of logs) {
-    const parsed = catcher.interface.parseLog(log);
-    if (parsed?.name === "Compared") return parsed.args[0] as bigint;
-  }
-  return 0n;
+export async function enterCase(actor: Actor, bearId: bigint, sealed: Sealed): Promise<void> {
+  const { catcher } = contracts(actor.parts, actor.signer);
+  const [percent, amount] = sealed.handles;
+  await send(actor.signer, () => catcher.enterCase(bearId, percent, amount, sealed.proof));
 }
 
-/** Puts a position in the machine. Returns the new bear and the comparison it started, if any claw could take it. */
-export async function putIn(
-  actor: Actor,
-  positionId: bigint,
-  sealed: Sealed,
-): Promise<{ bearId: bigint; matchId: bigint }> {
+export async function openDrawer(actor: Actor, bearId: bigint, drawer: number): Promise<void> {
+  const { catcher } = contracts(actor.parts, actor.signer);
+  await send(actor.signer, () => catcher.openDrawer(bearId, drawer));
+}
+
+/** Puts a position in the machine and returns the new bear. */
+export async function putIn(actor: Actor, positionId: bigint, sealed: Sealed): Promise<bigint> {
   const { catcher } = contracts(actor.parts, actor.signer);
   const receipt = await send(actor.signer, () => catcher.deposit(0, positionId, sealed.handles[0], sealed.proof));
   for (const log of receipt.logs) {
     const parsed = catcher.interface.parseLog(log);
-    if (parsed?.name === "BearArrived") {
-      return { bearId: parsed.args[0] as bigint, matchId: comparisonIn(catcher, receipt.logs) };
-    }
+    if (parsed?.name === "BearArrived") return parsed.args[0] as bigint;
   }
   throw new Error("The bear was put in but its number was not in the receipt");
 }
 
-export async function sendClawAfter(actor: Actor, bearId: bigint, clawId: bigint): Promise<bigint> {
-  const { catcher } = contracts(actor.parts, actor.signer);
-  const receipt = await send(actor.signer, () => catcher.tryBear(bearId, clawId));
-  return comparisonIn(catcher, receipt.logs);
-}
+/** A bear's state on the machine, as the contract numbers it. */
+export const STATUS = { arriving: 1, open: 2, closing: 3, sold: 4, left: 5 } as const;
+
+/** Whether a bear has a comparison under way: the arriving claws, or its case's. */
+const comparing = (status: number) => status === STATUS.arriving || status === STATUS.closing;
 
 /**
- * Completes the comparison that is waiting, if it still is. Anyone may: the server does it, and a player's browser
- * does it when the server has not.
+ * Takes a bear's comparison as far as it can go: closes its case if the time is up, compares the batches left, and
+ * completes the result. Anyone may: the server does it, and a player's browser does it when the server has not.
  */
-export async function completeComparison(
-  catcher: Contract,
-  signer: Signer,
-  relayer: Relayer,
-  matchId: bigint,
-): Promise<void> {
-  const waiting = async () => ((await catcher.pendingMatch()) as bigint) === matchId;
-  const found = await readFresh(
-    async () => ({ pending: await waiting(), comparison: await catcher.comparisonOf(matchId) }),
-    // A node can lag a block behind the one that confirmed the step that started this comparison.
-    ({ comparison }) => (comparison.bearId as bigint) !== 0n,
-  );
-  if (!found.pending) return;
-  const result = await relayer.publicDecrypt([found.comparison.winner as string]);
+export async function finishBear(catcher: Contract, signer: Signer, relayer: Relayer, bearId: bigint): Promise<void> {
+  const look = async () => {
+    const bear = await catcher.bearOf(bearId);
+    const matchId = bear.matchId as bigint;
+    const comparison = matchId === 0n ? null : await catcher.comparisonOf(matchId);
+    return { bear, status: Number(bear.status), matchId, comparison };
+  };
+  // A node can lag a block behind the one that confirmed the step that brought the bear.
+  let found = await readFresh(look, ({ status }) => status !== 0);
+
+  if (found.status === STATUS.open) {
+    const block = await signer.provider!.getBlock("latest");
+    if (block!.timestamp < Number(found.bear.closesAt)) return;
+    await step(() => catcher.closeCase(bearId), async () => Number((await catcher.bearOf(bearId)).status) === STATUS.open);
+    found = await look();
+  }
+
+  // One call for each batch still to be compared.
+  while (comparing(found.status) && found.comparison && (found.comparison.deadline as bigint) === 0n) {
+    const before = (found.comparison.clawIds as bigint[]).length;
+    const method = found.status === STATUS.arriving ? "continueArrival" : "closeCase";
+    await step(
+      () => catcher[method](bearId),
+      async () => (await look()).comparison?.clawIds.length === before,
+    );
+    found = await look();
+  }
+
+  if (!comparing(found.status) || !found.comparison) return;
+  const { matchId, comparison } = found;
+  const unsettled = async () => {
+    const bear = await catcher.bearOf(bearId);
+    return comparing(Number(bear.status)) && (bear.matchId as bigint) === matchId;
+  };
   try {
-    await send(signer, () => catcher.settle(matchId, result.abiEncodedClearValues, result.decryptionProof), waiting);
+    const result = await relayer.publicDecrypt([comparison.winner as string]);
+    await step(() => catcher.settle(matchId, result.abiEncodedClearValues, result.decryptionProof), unsettled);
   } catch (error) {
-    if (await waiting()) throw error; // someone else getting there first is fine
+    const block = await signer.provider!.getBlock("latest");
+    if (block!.timestamp < Number(comparison.deadline)) throw error;
+    await step(() => catcher.cancelComparison(matchId), unsettled);
+  }
+
+  /** Sends one step, treating someone else getting there first as done. */
+  async function step(call: () => Promise<ContractTransactionResponse>, needed: () => Promise<boolean>) {
+    try {
+      await send(signer, call, needed);
+    } catch (error) {
+      if (await needed()) throw error;
+    }
   }
 }

@@ -11,11 +11,12 @@ const USDC = 1_000_000n; // 6 decimals
 const CLAW_FEE = 1n * USDC;
 const REVEAL_TIMEOUT = 30 * 60;
 const DAY = 24 * 3600;
+const CASE = 10 * 60;
 const LOCK = 30 * DAY;
 const LOW = 1;
 const MEDIUM = 2;
 const HIGH = 3;
-const Status = { None: 0, Waiting: 1, Sold: 2, Left: 3 } as const;
+const Status = { None: 0, Arriving: 1, Open: 2, Closing: 3, Sold: 4, Left: 5 } as const;
 
 async function expectRejected(promise: Promise<unknown>) {
   let rejected = false;
@@ -44,7 +45,7 @@ describe("YieldCatcher", function () {
   let cusdcAddress: string;
   let catcherAddress: string;
 
-  async function deployCatcher(clawSlots: number) {
+  async function deployCatcher(batchSize: number) {
     catcher = (await (
       await ethers.getContractFactory("YieldCatcher")
     ).deploy(
@@ -52,11 +53,14 @@ describe("YieldCatcher", function () {
       await usdc.getAddress(),
       treasury.address,
       CLAW_FEE,
-      clawSlots,
+      batchSize,
       REVEAL_TIMEOUT,
+      CASE,
     )) as YieldCatcher;
     catcherAddress = await catcher.getAddress();
     await catcher.addPositionType(await adapter.getAddress());
+    // A depositor needs only public dollars, for the listing fee.
+    await usdc.connect(depositor).approve(catcherAddress, ethers.MaxUint256);
   }
 
   /** Public test dollars for fees, confidential ones to lock, and the two permissions a player gives once. */
@@ -74,7 +78,9 @@ describe("YieldCatcher", function () {
       .add8(percent)
       .add64(locked)
       .encrypt();
-    const tx = await catcher.connect(player).setClaw(risk, input.handles[0], input.handles[1], input.inputProof);
+    const tx = await catcher
+      .connect(player)
+      .setClaw(risk, input.handles[0], input.handles[1], input.inputProof, ethers.MaxUint256);
     const receipt = (await tx.wait())!;
     return { id: await catcher.clawCount(), receipt };
   }
@@ -115,6 +121,39 @@ describe("YieldCatcher", function () {
     return { clawId: winner === 0 ? 0n : clawIds[winner - 1], receipt: (await tx.wait())! };
   }
 
+  async function enter(player: HardhatEthersSigner, bearId: bigint, percent: number, locked: bigint) {
+    const input = await fhevm
+      .createEncryptedInput(catcherAddress, player.address)
+      .add8(percent)
+      .add64(locked)
+      .encrypt();
+    const tx = await catcher.connect(player).enterCase(bearId, input.handles[0], input.handles[1], input.inputProof);
+    const receipt = (await tx.wait())!;
+    return { id: await catcher.clawCount(), receipt };
+  }
+
+  /** Waits out a case and compares its claws. */
+  async function close(bearId: bigint): Promise<ContractTransactionReceipt> {
+    await time.increase(CASE);
+    return (await (await catcher.closeCase(bearId)).wait())!;
+  }
+
+  /** Settles a bear's latest comparison, whichever kind it is. */
+  async function settleBear(bearId: bigint) {
+    const { matchId } = await catcher.bearOf(bearId);
+    const { winner, clawIds } = await catcher.comparisonOf(matchId);
+    const result = await fhevm.publicDecrypt([winner]);
+    const index = Number(result.clearValues[winner as `0x${string}`]);
+    const tx = await catcher.settle(matchId, result.abiEncodedClearValues, result.decryptionProof);
+    return { clawId: index === 0 ? 0n : clawIds[index - 1], receipt: (await tx.wait())! };
+  }
+
+  async function drawer(player: HardhatEthersSigner, bearId: bigint, index: number): Promise<boolean> {
+    await catcher.connect(player).openDrawer(bearId, index);
+    const answer = await catcher.clueOf(bearId, player.address, index);
+    return fhevm.userDecryptEbool(answer, catcherAddress, player);
+  }
+
   async function balance(account: HardhatEthersSigner): Promise<bigint> {
     const handle = await cusdc.confidentialBalanceOf(account.address);
     if (handle === ethers.ZeroHash) return 0n;
@@ -139,6 +178,7 @@ describe("YieldCatcher", function () {
     ).deploy(await loans.getAddress())) as TestLoanAdapter;
     await deployCatcher(10);
     for (const player of [alice, bob, carol]) await fund(player);
+    await usdc.mint(depositor.address, 1_000n * USDC);
   });
 
   describe("a sale", function () {
@@ -164,11 +204,10 @@ describe("YieldCatcher", function () {
       expect(await balance(bob)).to.eq(100_000n * USDC - 170n * USDC);
       expect(await balance(depositor)).to.eq(162n * USDC);
       expect(await balance(treasury)).to.eq(8n * USDC);
-      expect(await usdc.balanceOf(treasury.address)).to.eq(3n * CLAW_FEE);
+      expect(await usdc.balanceOf(treasury.address)).to.eq(3n * CLAW_FEE + 2n * USDC);
 
       // The other two claws keep waiting with their money still locked.
-      const slots = await catcher.slots();
-      expect(slots.slice(0, 3)).to.deep.eq([a.id, 0n, c.id]);
+      expect(await catcher.waitingClaws()).to.deep.eq([a.id, c.id]);
       expect(await balance(alice)).to.eq(100_000n * USDC - 500n * USDC);
     });
 
@@ -229,14 +268,14 @@ describe("YieldCatcher", function () {
       expect((await settle()).clawId).to.eq(b.id);
     });
 
-    it("leaves the bear waiting when nobody qualifies, and moves no money", async function () {
+    it("opens a case when no waiting claw qualifies, and moves no money", async function () {
       await setClaw(alice, 60, 500n * USDC);
       const { bearId } = await deposit(65);
       const { matchId, result } = await decryptPending();
       await expect(catcher.settle(matchId, result.abiEncodedClearValues, result.decryptionProof))
         .to.emit(catcher, "Missed")
         .withArgs(matchId, bearId);
-      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Waiting);
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Open);
       expect(await balance(depositor)).to.eq(0n);
       expect(await balance(treasury)).to.eq(0n);
     });
@@ -255,11 +294,11 @@ describe("YieldCatcher", function () {
       expect(await balance(treasury)).to.eq(8n * USDC);
     });
 
-    it("gives a tie to the older claw, even when it hangs in a later slot", async function () {
+    it("gives a tie to the older claw", async function () {
       const first = await setClaw(alice, 50, 500n * USDC);
       const older = await setClaw(bob, 80, 500n * USDC);
       await catcher.connect(alice).withdrawClaw(first.id);
-      await setClaw(carol, 80, 500n * USDC); // takes slot 1, ahead of the older claw
+      await setClaw(carol, 80, 500n * USDC);
       await deposit(65);
       expect((await settle()).clawId).to.eq(older.id);
     });
@@ -293,57 +332,234 @@ describe("YieldCatcher", function () {
       const input = await fhevm.createEncryptedInput(catcherAddress, depositor.address).add8(10).encrypt();
       await catcher.connect(depositor).deposit(1, positionId, input.handles[0], input.inputProof);
       expect(await catcher.pendingMatch()).to.eq(0n);
-      await expect(catcher.connect(alice).tryBear(1, 1)).to.be.revertedWithCustomError(catcher, "ClawCannotTake");
+      expect((await catcher.bearOf(1)).status).to.eq(Status.Open);
     });
   });
 
-  describe("trying a waiting bear", function () {
-    it("gives a claw set later one try", async function () {
-      const { bearId } = await deposit(65);
-      expect(await catcher.pendingMatch()).to.eq(0n); // no claws yet, so nothing to compare
-      const a = await setClaw(alice, 70, 500n * USDC);
-      await catcher.connect(alice).tryBear(bearId, a.id);
-      expect((await settle()).clawId).to.eq(a.id);
+  describe("a case", function () {
+    it("opens at once when no claw is waiting, and sells to the highest sealed claw", async function () {
+      const { bearId, positionId } = await deposit(65);
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Open);
+      await enter(alice, bearId, 70, 500n * USDC);
+      const b = await enter(bob, bearId, 90, 500n * USDC);
+      const c = await enter(carol, bearId, 40, 500n * USDC);
+      expect(await catcher.caseClaws(bearId)).to.have.length(3);
+
+      await close(bearId);
+      expect((await settleBear(bearId)).clawId).to.eq(b.id);
+      expect(await loans.ownerOf(positionId)).to.eq(bob.address);
+      expect(await balance(bob)).to.eq(100_000n * USDC - 180n * USDC);
+      expect(await balance(depositor)).to.eq(172n * USDC);
+
+      // The others take their money back, which anyone may do for them. The winner cannot.
+      await catcher.connect(carol).withdrawClaw(c.id);
+      expect(await balance(carol)).to.eq(100_000n * USDC);
+      await expect(catcher.connect(bob).withdrawClaw(b.id)).to.be.revertedWithCustomError(catcher, "ClawNotInMachine");
+      await expect(catcher.withdrawClaw(c.id)).to.be.revertedWithCustomError(catcher, "ClawNotInMachine");
     });
 
-    it("allows one try per player per bear, however many claws they hang", async function () {
+    it("sends the bear home when nobody reaches the minimum", async function () {
+      const { bearId, positionId } = await deposit(65);
+      const a = await enter(alice, bearId, 60, 500n * USDC);
+      await close(bearId);
+      expect((await settleBear(bearId)).clawId).to.eq(0n);
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Left);
+      expect(await loans.ownerOf(positionId)).to.eq(depositor.address);
+      await catcher.withdrawClaw(a.id);
+      expect(await balance(alice)).to.eq(100_000n * USDC);
+    });
+
+    it("sends the bear home when nobody comes", async function () {
+      const { bearId, positionId } = await deposit(65);
+      await close(bearId);
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Left);
+      expect(await loans.ownerOf(positionId)).to.eq(depositor.address);
+    });
+
+    it("charges the listing, drawer and claw fees from the position's worth", async function () {
+      // Worth 350: listing 3.50, a drawer 0.875, a case claw 1.75.
+      const { bearId } = await deposit(65, 500n * USDC, 150n * USDC);
+      expect(await usdc.balanceOf(treasury.address)).to.eq(3_500_000n);
+      await catcher.connect(alice).openDrawer(bearId, 2);
+      expect(await usdc.balanceOf(treasury.address)).to.eq(3_500_000n + 875_000n);
+      expect(await catcher.caseClawFee(bearId)).to.eq(1_750_000n);
+      await enter(alice, bearId, 70, 500n * USDC);
+      expect(await usdc.balanceOf(treasury.address)).to.eq(3_500_000n + 875_000n + 1_750_000n);
+      // A small position pays the flat claw fee.
+      const small = await deposit(65);
+      expect(await catcher.caseClawFee(small.bearId)).to.eq(CLAW_FEE);
+    });
+
+    it("tells each drawer's opener, and only them, whether the minimum is in its range", async function () {
       const { bearId } = await deposit(65);
-      const a = await setClaw(alice, 60, 500n * USDC);
-      await catcher.connect(alice).tryBear(bearId, a.id);
-      await settle();
-      const again = await setClaw(alice, 90, 500n * USDC);
-      await expect(catcher.connect(alice).tryBear(bearId, again.id)).to.be.revertedWithCustomError(
+      expect([
+        await drawer(alice, bearId, 0),
+        await drawer(alice, bearId, 1),
+        await drawer(alice, bearId, 2),
+        await drawer(alice, bearId, 3),
+      ]).to.deep.eq([false, false, true, false]);
+      const answer = await catcher.clueOf(bearId, alice.address, 2);
+      for (const other of [bob, depositor, owner]) {
+        await expectRejected(fhevm.userDecryptEbool(answer, catcherAddress, other));
+      }
+      await expect(catcher.connect(alice).openDrawer(bearId, 2)).to.be.revertedWithCustomError(
         catcher,
-        "AlreadyTried",
+        "DrawerAlreadyOpen",
+      );
+      await expect(catcher.connect(alice).openDrawer(bearId, 4)).to.be.revertedWithCustomError(
+        catcher,
+        "UnknownDrawer",
       );
     });
 
-    it("counts the comparison on arrival as that player's try", async function () {
-      await setClaw(alice, 60, 500n * USDC);
-      const { bearId } = await deposit(65);
-      await settle();
-      const again = await setClaw(alice, 90, 500n * USDC);
-      await expect(catcher.connect(alice).tryBear(bearId, again.id)).to.be.revertedWithCustomError(
-        catcher,
-        "AlreadyTried",
-      );
+    it("puts each edge of a range in exactly one drawer", async function () {
+      for (const [minimum, expected] of [
+        [0, 0],
+        [25, 0],
+        [26, 1],
+        [50, 1],
+        [51, 2],
+        [75, 2],
+        [76, 3],
+        [255, 3],
+      ]) {
+        const { bearId } = await deposit(minimum);
+        const answers = [];
+        for (let i = 0; i < 4; i++) answers.push(await drawer(alice, bearId, i));
+        expect(
+          answers.map((yes, i) => (yes ? i : -1)).filter((i) => i >= 0),
+          `minimum ${minimum}`,
+        ).to.deep.eq([expected]);
+        await close(bearId);
+      }
     });
 
-    it("needs the caller's own live claw, and not their own bear", async function () {
+    it("takes nothing once its time is up, and cannot be closed before", async function () {
+      const { bearId } = await deposit(65);
+      await expect(catcher.closeCase(bearId)).to.be.revertedWithCustomError(catcher, "CaseStillOpen");
+      await time.increase(CASE);
+      await expect(enter(alice, bearId, 90, 500n * USDC)).to.be.revertedWithCustomError(catcher, "CaseNotOpen");
+      await expect(catcher.connect(alice).openDrawer(bearId, 0)).to.be.revertedWithCustomError(catcher, "CaseNotOpen");
+    });
+  });
+
+  describe("playing the cheater", function () {
+    it("gives many wallets no way to creep up on the minimum", async function () {
+      const { bearId } = await deposit(65);
+      await enter(alice, bearId, 64, 500n * USDC);
+      await enter(bob, bearId, 65, 500n * USDC);
+      const c = await enter(carol, bearId, 80, 500n * USDC);
+      // Nothing is answered while the case is open: there is no comparison to read.
+      expect((await catcher.bearOf(bearId)).matchId).to.eq(0n);
+      await close(bearId);
+      // All at once, so the highest of the cheater's own claws is the price they pay.
+      expect((await settleBear(bearId)).clawId).to.eq(c.id);
+    });
+
+    it("allows one claw per player in a case", async function () {
+      const { bearId } = await deposit(65);
+      await enter(alice, bearId, 40, 500n * USDC);
+      await expect(enter(alice, bearId, 90, 500n * USDC)).to.be.revertedWithCustomError(catcher, "AlreadyEntered");
+    });
+
+    it("does not let a claw be pulled out of an open or closing case", async function () {
+      const { bearId } = await deposit(65);
+      const a = await enter(alice, bearId, 90, 500n * USDC);
+      await expect(catcher.connect(alice).withdrawClaw(a.id)).to.be.revertedWithCustomError(catcher, "ClawBusy");
+      await time.increase(DAY); // expiry does not free it either
+      await expect(catcher.connect(alice).withdrawClaw(a.id)).to.be.revertedWithCustomError(catcher, "ClawBusy");
+      await catcher.closeCase(bearId);
+      await expect(catcher.connect(alice).withdrawClaw(a.id)).to.be.revertedWithCustomError(catcher, "ClawBusy");
+    });
+
+    it("does not let an empty wallet win, or push out a paying claw", async function () {
+      const { bearId } = await deposit(65);
+      await enter(alice, bearId, 100, 200_000n * USDC); // more than Alice holds, so nothing moves
+      const b = await enter(bob, bearId, 70, 500n * USDC);
+      await close(bearId);
+      expect((await settleBear(bearId)).clawId).to.eq(b.id);
+    });
+
+    it("keeps the depositor out of their own case", async function () {
       await fund(depositor);
       const { bearId } = await deposit(65);
-      const mine = await setClaw(depositor, 90, 500n * USDC);
-      const a = await setClaw(alice, 90, 500n * USDC);
-      await expect(catcher.connect(depositor).tryBear(bearId, mine.id)).to.be.revertedWithCustomError(
-        catcher,
-        "OwnBear",
-      );
-      await expect(catcher.connect(bob).tryBear(bearId, a.id)).to.be.revertedWithCustomError(catcher, "NotClawOwner");
+      await expect(enter(depositor, bearId, 90, 500n * USDC)).to.be.revertedWithCustomError(catcher, "OwnBear");
+      await expect(catcher.connect(depositor).openDrawer(bearId, 0)).to.be.revertedWithCustomError(catcher, "OwnBear");
+    });
+
+    it("keeps an unsold position away for a day, under any type, so no claw meets it twice", async function () {
+      await setClaw(alice, 60, 500n * USDC);
+      const { bearId, positionId } = await deposit(90);
+      await settle();
+      await close(bearId);
+      await catcher.addPositionType(await adapter.getAddress());
+      await loans.connect(depositor).approve(catcherAddress, positionId);
+      await expect(depositLoan(positionId, 50)).to.be.revertedWithCustomError(catcher, "TooSoon");
+      const input = await fhevm.createEncryptedInput(catcherAddress, depositor.address).add8(50).encrypt();
+      await expect(
+        catcher.connect(depositor).deposit(1, positionId, input.handles[0], input.inputProof),
+      ).to.be.revertedWithCustomError(catcher, "TooSoon");
+
       await time.increase(DAY);
-      await expect(catcher.connect(alice).tryBear(bearId, a.id)).to.be.revertedWithCustomError(
-        catcher,
-        "ClawNotInMachine",
-      );
+      await depositLoan(positionId, 50);
+      expect(await catcher.pendingMatch()).to.eq(0n); // the old claw has expired
+    });
+
+    it("makes filling all five places cost a fee each", async function () {
+      for (let i = 0; i < 5; i++) await deposit(100);
+      expect(await usdc.balanceOf(treasury.address)).to.eq(5n * 2n * USDC);
+    });
+
+    it("cannot settle an old comparison a second time", async function () {
+      await setClaw(alice, 60, 500n * USDC);
+      const { bearId } = await deposit(65);
+      const { result } = await decryptPending();
+      await catcher.settle(1, result.abiEncodedClearValues, result.decryptionProof);
+      const again = () => catcher.settle(1, result.abiEncodedClearValues, result.decryptionProof);
+      await expect(again()).to.be.revertedWithCustomError(catcher, "NotPending");
+      await enter(bob, bearId, 90, 500n * USDC);
+      await close(bearId);
+      await expect(again()).to.be.revertedWithCustomError(catcher, "NotPending");
+      await expect(catcher.cancelComparison(1)).to.be.revertedWithCustomError(catcher, "NotPending");
+    });
+
+    it("shuts nobody out: a case takes any number of claws and compares them in batches", async function () {
+      await deployCatcher(2);
+      for (const player of [alice, bob, carol]) await fund(player);
+      const { bearId } = await deposit(65);
+      const squatters = (await ethers.getSigners()).slice(6, 10);
+      for (const player of squatters) {
+        await fund(player);
+        await enter(player, bearId, 66, 500n * USDC);
+      }
+      const late = await enter(alice, bearId, 90, 500n * USDC);
+      expect(await catcher.caseClaws(bearId)).to.have.length(5);
+
+      await close(bearId);
+      // Part way through there is nothing to decrypt or settle, and no claw can leave.
+      const { matchId } = await catcher.bearOf(bearId);
+      const part = await catcher.comparisonOf(matchId);
+      expect(part.deadline).to.eq(0n);
+      await expectRejected(fhevm.publicDecrypt([part.winner]));
+      await expect(catcher.settle(matchId, "0x", "0x")).to.be.revertedWithCustomError(catcher, "NotPending");
+      await expect(catcher.cancelComparison(matchId)).to.be.revertedWithCustomError(catcher, "NotPending");
+      await expect(catcher.connect(alice).withdrawClaw(late.id)).to.be.revertedWithCustomError(catcher, "ClawBusy");
+
+      await catcher.closeCase(bearId);
+      await catcher.closeCase(bearId);
+      await expect(catcher.closeCase(bearId)).to.be.revertedWithCustomError(catcher, "CaseNotOpen");
+      expect((await settleBear(bearId)).clawId).to.eq(late.id);
+    });
+
+    it("gives a tie across batches to the earlier claw", async function () {
+      await deployCatcher(1);
+      for (const player of [alice, bob]) await fund(player);
+      const { bearId } = await deposit(65);
+      const first = await enter(alice, bearId, 80, 500n * USDC);
+      await enter(bob, bearId, 80, 500n * USDC);
+      await close(bearId);
+      await catcher.closeCase(bearId);
+      expect((await settleBear(bearId)).clawId).to.eq(first.id);
     });
   });
 
@@ -353,7 +569,7 @@ describe("YieldCatcher", function () {
       expect(await usdc.balanceOf(treasury.address)).to.eq(CLAW_FEE);
       await usdc.connect(bob).approve(catcherAddress, 0);
       await expect(setClaw(bob, 70, 500n * USDC)).to.be.revertedWithCustomError(usdc, "ERC20InsufficientAllowance");
-      expect((await catcher.slots()).filter((id) => id !== 0n)).to.have.length(1);
+      expect(await catcher.waitingClaws()).to.have.length(1);
     });
 
     it("returns the money on withdrawal, to the owner only until it expires", async function () {
@@ -379,17 +595,145 @@ describe("YieldCatcher", function () {
       expect(await catcher.pendingMatch()).to.eq(0n);
     });
 
-    it("holds ten, and makes room by clearing an expired one and returning its money", async function () {
-      const first = await setClaw(alice, 70, 500n * USDC);
-      await time.increase(DAY / 2);
-      for (let i = 0; i < 9; i++) await setClaw(bob, 70, 10n * USDC);
-      await expect(setClaw(carol, 70, 10n * USDC)).to.be.revertedWithCustomError(catcher, "MachineFull");
-
-      await time.increase(DAY / 2);
-      const next = await setClaw(carol, 70, 10n * USDC);
-      expect((await catcher.slots())[0]).to.eq(next.id);
-      expect((await catcher.clawOf(first.id)).slot).to.eq(0n);
+    it("leaves expired claws off the rail, their money still theirs to take back", async function () {
+      const a = await setClaw(alice, 70, 500n * USDC);
+      await time.increase(DAY);
+      const b = await setClaw(bob, 70, 500n * USDC);
+      expect(await catcher.waitingClaws()).to.deep.eq([b.id]);
+      await catcher.connect(carol).withdrawClaw(a.id);
       expect(await balance(alice)).to.eq(100_000n * USDC);
+    });
+  });
+
+  describe("an unlimited rail", function () {
+    /** Five squatters' claws, then an honest, higher one, on a machine that compares two at a time. */
+    async function crowd() {
+      await deployCatcher(2);
+      for (const player of [alice, bob]) await fund(player);
+      const squatters = [];
+      for (let i = 0; i < 5; i++) squatters.push((await setClaw(alice, 66, 500n * USDC)).id);
+      const honest = await setClaw(bob, 80, 500n * USDC);
+      return { squatters, honest: honest.id };
+    }
+
+    async function finishArrival(bearId: bigint): Promise<number> {
+      let calls = 0;
+      while ((await catcher.comparisonOf((await catcher.bearOf(bearId)).matchId)).deadline === 0n) {
+        await catcher.continueArrival(bearId);
+        calls++;
+      }
+      return calls;
+    }
+
+    it("shuts nobody out: the highest claw wins however many came first", async function () {
+      const { honest } = await crowd();
+      const { bearId } = await deposit(60);
+      expect(await finishArrival(bearId)).to.eq(2);
+      expect((await settleBear(bearId)).clawId).to.eq(honest);
+      await expect(catcher.continueArrival(bearId)).to.be.revertedWithCustomError(catcher, "NotComparing");
+    });
+
+    it("reveals nothing and lets no claw out part way through", async function () {
+      const { squatters, honest } = await crowd();
+      const { bearId } = await deposit(60);
+      const { matchId } = await catcher.bearOf(bearId);
+      const part = await catcher.comparisonOf(matchId);
+      expect(part.deadline).to.eq(0n);
+      await expectRejected(fhevm.publicDecrypt([part.winner]));
+      await expect(catcher.settle(matchId, "0x", "0x")).to.be.revertedWithCustomError(catcher, "NotPending");
+      await expect(catcher.cancelComparison(matchId)).to.be.revertedWithCustomError(catcher, "NotPending");
+      // Neither a claw already compared nor one still to come.
+      await expect(catcher.connect(alice).withdrawClaw(squatters[0])).to.be.revertedWithCustomError(
+        catcher,
+        "ClawBusy",
+      );
+      await expect(catcher.connect(bob).withdrawClaw(honest)).to.be.revertedWithCustomError(catcher, "ClawBusy");
+      await expect(deposit(60)).to.be.revertedWithCustomError(catcher, "Busy");
+    });
+
+    it("counts the claws waiting at arrival, and only those, however long the batches take", async function () {
+      const { honest } = await crowd();
+      const { bearId } = await deposit(60);
+      const late = await setClaw(bob, 99, 500n * USDC);
+      await time.increase(DAY); // every earlier claw has now expired
+      await expect(catcher.connect(alice).withdrawClaw(honest)).to.be.revertedWithCustomError(catcher, "ClawBusy");
+      await finishArrival(bearId);
+      expect((await settleBear(bearId)).clawId).to.eq(honest);
+      await catcher.connect(bob).withdrawClaw(late.id);
+    });
+
+    it("opens a case when nothing on a crowded rail can take the bear", async function () {
+      await deployCatcher(2);
+      await fund(alice);
+      for (let i = 0; i < 5; i++) await setClaw(alice, 90, 500n * USDC, LOW);
+      const { bearId } = await deposit(60); // high risk, which none of them accept
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Open);
+      expect(await catcher.pendingMatch()).to.eq(0n);
+    });
+
+    it("walks past claws that have left, a stretch at a time", async function () {
+      await fund(alice);
+      await usdc.mint(alice.address, 1_000n * USDC); // past 50 claws the fee rises
+      for (let i = 0; i < 105; i++) {
+        const { id } = await setClaw(alice, 70, 1n);
+        await catcher.connect(alice).withdrawClaw(id);
+      }
+      const last = await setClaw(alice, 70, 500n * USDC);
+      const { bearId } = await deposit(60);
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Arriving);
+      expect(await finishArrival(bearId)).to.eq(1);
+      expect((await settleBear(bearId)).clawId).to.eq(last.id);
+    });
+  });
+
+  describe("the bonding curve", function () {
+    /** A flooder with plenty of public dollars for fees. */
+    async function flooder() {
+      await fund(alice);
+      await usdc.mint(alice.address, 10_000n * USDC);
+    }
+
+    /** Hangs claws until `count` have been hung. They lock next to nothing, as a flood would. */
+    async function flood(count: number) {
+      for (let i = Number(await catcher.clawCount()); i < count; i++) await setClaw(alice, 70, 1n);
+    }
+
+    async function paid(): Promise<bigint> {
+      const before = await usdc.balanceOf(treasury.address);
+      await setClaw(alice, 70, 1n);
+      return (await usdc.balanceOf(treasury.address)) - before;
+    }
+
+    it("stays flat for 50 claws and then rises by a tenth of the fee each", async function () {
+      await flooder();
+      await flood(49);
+      expect(await catcher.nextClawFee()).to.eq(CLAW_FEE);
+      expect(await paid()).to.eq(CLAW_FEE); // the 50th
+      expect(await paid()).to.eq(1_100_000n); // the 51st
+      await flood(99);
+      expect(await paid()).to.eq(6n * USDC); // the 100th
+      // 228 USDC for the hundred, where a flat fee would have been 100.
+      expect(await usdc.balanceOf(treasury.address)).to.eq(227_500_000n);
+    });
+
+    it("does not come down when claws are taken out, and resets after a day", async function () {
+      await flooder();
+      await flood(120);
+      const high = await catcher.nextClawFee();
+      for (let id = 1; id <= 120; id++) await catcher.connect(alice).withdrawClaw(id);
+      expect(await catcher.nextClawFee()).to.eq(high);
+      await time.increase(DAY);
+      expect(await catcher.nextClawFee()).to.eq(CLAW_FEE);
+      expect(await paid()).to.eq(CLAW_FEE);
+    });
+
+    it("refuses a claw rather than charge more than the player allowed", async function () {
+      await flooder();
+      await flood(50);
+      const input = await fhevm.createEncryptedInput(catcherAddress, alice.address).add8(70).add64(1n).encrypt();
+      await expect(catcher.connect(alice).setClaw(HIGH, input.handles[0], input.handles[1], input.inputProof, CLAW_FEE))
+        .to.be.revertedWithCustomError(catcher, "FeeAboveLimit")
+        .withArgs(1_100_000n);
     });
   });
 
@@ -399,7 +743,7 @@ describe("YieldCatcher", function () {
       const ids = await catcher.waitingBears();
       expect(ids).to.deep.eq([1n, 2n, 3n, 4n, 5n]);
       await expect(deposit(65)).to.be.revertedWithCustomError(catcher, "NoFreeColor");
-      await catcher.connect(depositor).withdrawBear(3);
+      await close(3n);
       const { bearId } = await deposit(65);
       expect((await catcher.bearOf(bearId)).color).to.eq(2n);
     });
@@ -419,52 +763,51 @@ describe("YieldCatcher", function () {
       );
     });
 
-    it("returns a waiting position to its depositor, and to nobody else", async function () {
+    it("sends home a position that can no longer be sold, without comparing", async function () {
       const { bearId, positionId } = await deposit(65);
-      await expect(catcher.connect(alice).withdrawBear(bearId)).to.be.revertedWithCustomError(catcher, "NotDepositor");
-      await catcher.connect(depositor).withdrawBear(bearId);
-      expect(await loans.ownerOf(positionId)).to.eq(depositor.address);
-      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Left);
-    });
-
-    it("lets anyone clear out a position that can no longer be sold, back to its depositor", async function () {
-      const { bearId, positionId } = await deposit(65);
+      await enter(alice, bearId, 90, 500n * USDC);
       await loans.setPrice(870_000n); // below the liquidation price
-      await catcher.connect(alice).withdrawBear(bearId);
+      await close(bearId);
+      expect((await catcher.bearOf(bearId)).matchId).to.eq(0n);
       expect(await loans.ownerOf(positionId)).to.eq(depositor.address);
-
-      // Not yet liquidatable, but under the 10% the machine needs, so it cannot be sold either.
-      await loans.setPrice(1_000_000n);
-      const next = await deposit(65);
-      await loans.setPrice(970_000n);
-      await catcher.connect(alice).withdrawBear(next.bearId);
-      expect(await loans.ownerOf(next.positionId)).to.eq(depositor.address);
     });
   });
 
   describe("while a comparison is waiting", function () {
-    it("holds the compared claws and bear still, and starts no second comparison", async function () {
+    it("holds the compared claws still, and starts no second arrival comparison", async function () {
       const a = await setClaw(alice, 70, 500n * USDC);
       const { bearId } = await deposit(65);
       await time.increase(DAY); // even expiry does not free a claw that is being compared
 
       await expect(catcher.connect(alice).withdrawClaw(a.id)).to.be.revertedWithCustomError(catcher, "ClawBusy");
-      await expect(catcher.connect(depositor).withdrawBear(bearId)).to.be.revertedWithCustomError(catcher, "Busy");
       await expect(deposit(65)).to.be.revertedWithCustomError(catcher, "Busy");
-      const b = await setClaw(bob, 90, 500n * USDC); // a new claw can still be hung
-      await expect(catcher.connect(bob).tryBear(bearId, b.id)).to.be.revertedWithCustomError(catcher, "Busy");
+      await expect(catcher.closeCase(bearId)).to.be.revertedWithCustomError(catcher, "CaseNotOpen");
+      await setClaw(bob, 90, 500n * USDC); // a new claw can still be hung
 
       expect((await settle()).clawId).to.eq(a.id);
     });
 
-    it("can be cancelled by anyone once the result is overdue, and not before", async function () {
+    it("lets a case close while an arrival is being compared", async function () {
+      const first = await deposit(65);
+      await enter(bob, first.bearId, 80, 500n * USDC);
+      await setClaw(alice, 70, 500n * USDC);
+      const second = await deposit(65);
+      await close(first.bearId);
+      await settleBear(first.bearId);
+      expect(await catcher.pendingMatch()).to.eq((await catcher.bearOf(second.bearId)).matchId);
+      await settle();
+      expect((await catcher.bearOf(second.bearId)).status).to.eq(Status.Sold);
+    });
+
+    it("can be cancelled once overdue, which sends the bear home and frees the claws", async function () {
       const a = await setClaw(alice, 70, 500n * USDC);
-      const { bearId } = await deposit(65);
+      const { bearId, positionId } = await deposit(65);
       await expect(catcher.cancelComparison(1)).to.be.revertedWithCustomError(catcher, "TooEarly");
       await time.increase(REVEAL_TIMEOUT);
       await catcher.connect(bob).cancelComparison(1);
+      expect((await catcher.bearOf(bearId)).status).to.eq(Status.Left);
+      expect(await loans.ownerOf(positionId)).to.eq(depositor.address);
       await catcher.connect(alice).withdrawClaw(a.id);
-      await catcher.connect(depositor).withdrawBear(bearId);
       await expect(catcher.settle(1, "0x", "0x")).to.be.revertedWithCustomError(catcher, "NotPending");
     });
 
@@ -486,7 +829,6 @@ describe("YieldCatcher", function () {
         .to.emit(catcher, "SaleCalledOff")
         .withArgs(matchId, bearId);
       expect(await balance(depositor)).to.eq(0n);
-      await catcher.connect(depositor).withdrawBear(bearId);
       expect(await loans.ownerOf(positionId)).to.eq(depositor.address);
     });
   });
@@ -528,20 +870,33 @@ describe("YieldCatcher", function () {
       });
     }
 
-    it("measures a single try, and clearing an expired claw to set a new one", async function () {
-      await deployCatcher(20);
+    it("measures a case with ten claws: a drawer, an entry, the close and the sale", async function () {
       await fund(alice);
-      await fund(bob);
+      const players = (await ethers.getSigners()).slice(6, 16);
+      for (const player of players) await fund(player);
       const { bearId } = await deposit(40);
-      await fill(20);
-      const last = await catcher.clawCount();
-      await catcher.connect(alice).tryBear(bearId, last);
-      await settle();
-      await time.increase(DAY);
-      cost("set a claw, clearing an expired one", (await setClaw(bob, 50, 500n * USDC)).receipt);
+      cost("open a drawer", (await (await catcher.connect(alice).openDrawer(bearId, 1)).wait())!);
+      let entry: ContractTransactionReceipt;
+      for (let i = 0; i < 10; i++) entry = (await enter(players[i], bearId, 50 + i, 500n * USDC)).receipt;
+      cost("enter a case", entry!);
+      cost("close and compare a batch of 10", await close(bearId));
+      cost("settle", (await settleBear(bearId)).receipt);
+      const claws = await catcher.caseClaws(bearId);
+      cost("return a losing claw's money", (await (await catcher.withdrawClaw(claws[0])).wait())!);
     });
 
-    it("cannot be deployed with more slots than were measured", async function () {
+    it("measures a later batch of an arrival", async function () {
+      await fund(alice);
+      for (let i = 0; i < 25; i++) await setClaw(alice, 50 + i, 500n * USDC);
+      const { bearId, receipt } = await deposit(40);
+      cost("deposit and compare the first 10", receipt);
+      for (const label of ["the next 10", "the last 5"]) {
+        cost(`compare ${label}`, (await (await catcher.continueArrival(bearId)).wait())!);
+      }
+      cost("settle", (await settleBear(bearId)).receipt);
+    });
+
+    it("cannot be deployed with a larger batch than was measured", async function () {
       await expect(deployCatcher(21)).to.be.revertedWithCustomError(catcher, "InvalidSettings");
     });
   });

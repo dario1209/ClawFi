@@ -68,7 +68,7 @@ export function Album({ snapshot, record, look, onLook }: Props) {
         <h2>{RANKS[rank].name}</h2>
         <p className={styles.fine}>
           {total} {total === 1 ? "bear" : "bears"} rescued.
-          {next ? ` ${next.from - total} more to be a ${next.name}.` : " The highest rank there is."} Ranks change how
+          {next ? ` ${next.from - total} more to reach ${next.name}.` : " The highest rank there is."} Ranks change how
           your claw looks, never how it catches.
         </p>
         <ul className={styles.looks}>

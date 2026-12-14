@@ -51,13 +51,22 @@ local simulator).
 A claw machine you set and come back to, at `/play/yield`. Without `NEXT_PUBLIC_CATCHER_ADDRESS` the page runs a
 preview in the browser, with made-up rivals and fast time, that sends nothing anywhere.
 
-- **A claw** is a buyer's standing offer: the most risk they accept (public), a secret percentage of a position's worth
-  and secret locked money. Ten places, 24 hours each, 1 test USDC to set one.
-- **A bear** is one position for sale with its owner's secret minimum. Up to five wait, told apart by color.
-- **Catching.** A new bear is compared with every claw in one transaction. The highest percentage that meets the minimum
-  and can pay wins, a tie goes to the older claw, and the winner pays their own percentage. A claw set later gets one
-  try on a waiting bear.
-- **Fee.** ClawFi takes 4% of the position's worth out of the price. No sale, no fee.
+- **A waiting claw** is a buyer's standing offer: the most risk they accept (public), a secret percentage of a
+  position's worth and secret locked money. It lasts 24 hours, and any number may wait.
+- **The bonding curve** is there to deter cheating by flooding the rail. The first 50 claws hung within 24 hours cost
+  1 test USDC each, and each one after costs 0.10 more. Taking claws out does not lower the price, and `setClaw`
+  takes the most the player will pay.
+- **A bear** is one position for sale with its owner's secret minimum, listed for 1% of its worth. Up to five are in
+  the machine, told apart by color.
+- **Arrival.** A new bear is compared with every waiting claw, ten to a transaction (`continueArrival`). The highest
+  percentage that meets the minimum and can pay wins, a tie goes to the older claw, and the winner pays their own
+  percentage.
+- **The case.** If none catches it, ten minutes open. A clue drawer (0.25% of the worth) tells only its opener whether
+  the minimum is in 4-25, 26-50, 51-75 or 76-100. Each player may enter one sealed claw (0.5% of the worth, at least
+  1 test USDC). `closeCase` compares them all together, in batches. With no winner the position goes home and cannot
+  return for a day. Claws that did not win take their money back with `withdrawClaw`.
+- **Fees.** ClawFi takes 4% of the position's worth out of the price of a sale, and keeps the listing, claw and drawer
+  fees.
 - **After the catch.** The buyer pays off the position's debt, waits for the funds to unlock and collects them. In the
   game that is patching a hurt bear, letting it rest and bringing it home. Cabinet, furniture, keepsakes, album and
   ranks are for looks and never change a comparison.
@@ -84,6 +93,7 @@ other. None of them has any value.
 | Autoplay amounts and style                          | The player and the account playing for them        |
 | Yield Catcher: a claw's percentage and locked money | The player who set it                              |
 | Yield Catcher: a bear's minimum                     | The player who put it up                           |
+| Yield Catcher: a clue's answer                      | The player who opened the drawer                   |
 | Yield Catcher: the price paid                       | The buyer and the seller                           |
 | Blind Claw: how grip was shared                     | The player who shared it                           |
 | **Winner, and who took which bear**                 | **Everyone**                                       |
@@ -127,9 +137,8 @@ decrypt, see the result.
   within 30 minutes, a player who lost could cancel instead.
 - **One person, two accounts.** Both duels refuse an account playing itself, but cannot tell that
   two accounts belong to one person.
-- **Yield Catcher, probing.** A seller can take a waiting bear back and put it up again with a lower minimum, which
-  tests the claws at no cost.
-- **Yield Catcher, free places.** Putting up a position costs nothing, so one person can take all five places.
+- **Yield Catcher, flooding.** Junk claws slow every arrival, since each must be compared. The bonding curve makes a
+  flood expensive, but not on a test network, where the fee money is free.
 - **Test network only.** CLAW is free, the yield asset behind the prizes is a mock that anyone can mint, and guest
   keys live in the browser. Nothing here holds value.
 
@@ -146,7 +155,7 @@ In [`contracts/contracts`](contracts/contracts).
 | `PrizeVault`      | Holds the encrypted prize behind each bear of the Sponsored machine and splits entry fees 60/30/10                       |
 | `PrizeShares`     | Confidential wrapper over ERC-4626 vault shares, the prize token                                                         |
 | `TokenFaucet`     | Mints, wraps and sends the test tokens and CLAW in one call                                                              |
-| `YieldCatcher`    | Claws, waiting bears, the sealed comparison, the two-step sale and ClawFi's fee                                          |
+| `YieldCatcher`    | Claws, bears, cases, clues, the sealed comparison, the two-step sale and ClawFi's fee                                          |
 | `TestLoanAdapter` | Works out a test loan's worth and risk for Yield Catcher                                                                 |
 | `mocks/`          | The test asset and vault behind the prizes, and the test loan                                                            |
 
