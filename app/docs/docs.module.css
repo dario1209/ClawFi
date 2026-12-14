@@ -417,6 +417,12 @@
   text-align: center;
 }
 
+.disclaimer {
+  margin-top: 28px;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
 @media (max-width: 640px) {
   .steps,
   .secrets,

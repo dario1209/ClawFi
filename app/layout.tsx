@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Nunito_Sans } from "next/font/google";
-import { Disclaimer } from "@/components/site/Disclaimer";
 import "./globals.css";
 
 const display = Cormorant_Garamond({ subsets: ["latin"], variable: "--font-display", weight: ["600", "700"] });
@@ -21,10 +20,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${display.variable} ${text.variable}`}>
-      <body>
-        {children}
-        <Disclaimer />
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
