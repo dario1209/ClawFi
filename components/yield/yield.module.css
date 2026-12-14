@@ -581,6 +581,40 @@
   margin: 10px auto 0;
 }
 
+/* The steps of the game, numbered. */
+.steps {
+  max-width: 34rem;
+  margin: 10px auto 0;
+  padding-left: 1.4em;
+  text-align: left;
+}
+
+.steps li {
+  margin-top: 8px;
+}
+
+/* What a bear cost and brought, the last line being the difference. */
+.sums {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 0;
+  text-align: left;
+}
+
+.sums dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.sums dt:last-of-type,
+.sums dd:last-of-type {
+  padding-top: 4px;
+  border-top: 2px solid #c9a98a;
+  font-weight: 800;
+}
+
 /* ───── Cards ───── */
 
 .sheet {

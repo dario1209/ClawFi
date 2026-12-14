@@ -21,7 +21,7 @@ const CLAW_LIFE_SECONDS = 24 * 60 * 60;
 /** What a bear is up to, in a few words for its tag. */
 function doing(bear: BearView, now: number): string {
   if (!bear.case) return "Being checked";
-  return bear.case.closesAt > now ? `Case open · ${timeLeft(bear.case.closesAt, now)}` : "Case closing";
+  return bear.case.closesAt > now ? `Case open · ${timeLeft(bear.case.closesAt, now)}` : "Checking result…";
 }
 
 export function Scene({ snapshot, room, now, onClaw, onFree, onBear, onEmpty }: Props) {
@@ -29,6 +29,8 @@ export function Scene({ snapshot, room, now, onClaw, onFree, onBear, onEmpty }: 
   const places = Array.from({ length: RAIL_SHOWN }, (_, i) => rail[i] ?? null);
   const more = waiting - rail.length;
   const claws = `${waiting} ${waiting === 1 ? "claw" : "claws"} waiting`;
+  // With nobody else's bear in the yard there is nothing to catch yet, and new ones take a while to arrive.
+  const coming = bears.every((bear) => !bear || bear.mine);
   return (
     <div className={styles.glass} data-checking={checking !== null}>
       <div className={styles.sky} />
@@ -115,7 +117,13 @@ export function Scene({ snapshot, room, now, onClaw, onFree, onBear, onEmpty }: 
       </ul>
 
       <p className={styles.checking} role="status">
-        {checking !== null ? "The claws are looking…" : more > 0 ? `${claws} · +${more} more` : claws}
+        {checking !== null
+          ? "The claws are looking…"
+          : coming
+            ? "Bears are on the way. This can take a few minutes."
+            : more > 0
+              ? `${claws} · +${more} more`
+              : claws}
       </p>
     </div>
   );

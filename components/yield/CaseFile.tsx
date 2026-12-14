@@ -88,9 +88,15 @@ export function CaseFile(props: Props) {
         </button>
         <h2>{place === "study" ? title : "The Mind Palace"}</h2>
         <p className={styles.timer}>
-          {!file ? "Being checked" : file.closesAt > now ? `Closes in ${timeLeft(file.closesAt, now)}` : "Closing"}
+          {!file ? "Being checked" : file.closesAt > now ? `Closes in ${timeLeft(file.closesAt, now)}` : "Time is up"}
         </p>
       </header>
+      {file && file.closesAt <= now && (
+        <p className={styles.verdict} role="status">
+          Checking the claws on the network. This can take a minute or two.
+          <span className="play__dot" aria-hidden="true" />
+        </p>
+      )}
 
       {!file ? (
         <div className={styles.waiting}>
@@ -102,7 +108,7 @@ export function CaseFile(props: Props) {
       ) : place === "study" ? (
         <Study {...props} file={file} open={open} onPalace={() => setPlace("palace")} />
       ) : (
-        <Palace {...props} file={file} open={open} />
+        <Palace {...props} file={file} open={open} onStudy={() => setPlace("study")} />
       )}
     </section>
   );
@@ -254,7 +260,14 @@ function Sealed({
   );
 }
 
-function Palace({ bear, file, open, busy, onDrawer }: Props & { file: CaseView; open: boolean }) {
+function Palace({
+  bear,
+  file,
+  open,
+  busy,
+  onDrawer,
+  onStudy,
+}: Props & { file: CaseView; open: boolean; onStudy: () => void }) {
   const fee = shareOf(bear.worth, DRAWER_FEE_BPS);
   const clues = [
     ["Price tag", amount(bear.worth)],
@@ -294,6 +307,9 @@ function Palace({ bear, file, open, busy, onDrawer }: Props & { file: CaseView; 
         })}
       </ol>
       <p className={styles.whisper}>Open a door. Only you hear what is behind it.</p>
+      <button type="button" className={styles.door} onClick={onStudy}>
+        Back to the study
+      </button>
     </div>
   );
 }

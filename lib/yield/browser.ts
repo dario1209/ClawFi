@@ -14,6 +14,9 @@ const CATCHER = process.env.NEXT_PUBLIC_CATCHER_ADDRESS;
 /** Whether this build knows where the machine is. Without it the page offers a preview. */
 export const catcherConfigured = Boolean(CATCHER && isAddress(CATCHER));
 
+/** How often an empty machine asks the server for bears. Stocking it takes a few minutes. */
+const RESTOCK_EVERY_MS = 3 * 60 * 1000;
+
 const ask = (path: string) =>
   fetch(path, { method: "POST" }).then((response) => {
     if (!response.ok) throw new Error(`${path} answered with status ${response.status}`);
@@ -48,12 +51,23 @@ export function browserYield(): { source: YieldSource; owner: string } {
   /** Lets the server bring the machine back up to strength after it changes. */
   const restock = () => void ask("/api/keeper").catch((error) => console.warn("restock later", error));
 
+  let asked = 0;
+  /** Looks at the machine, and asks for bears when there are none of anybody else's to catch. */
+  const load = async () => {
+    const found = await live.load();
+    if (found.bears.every((bear) => !bear || bear.mine) && Date.now() - asked >= RESTOCK_EVERY_MS) {
+      asked = Date.now();
+      restock();
+    }
+    return found;
+  };
+
   // Everything this account sends goes through one queue, so steps never collide.
   return (source = {
     owner: wallet.address,
     source: {
       kind: "live",
-      load: live.load,
+      load,
       visits: live.visits,
       record: live.record,
       setClaw: (...args) => inTurn(() => live.setClaw(...args)).then(restock),
