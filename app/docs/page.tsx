@@ -38,8 +38,9 @@ const MACHINES = [
   {
     id: "wager",
     name: "Face-Off",
-    motto: "Beat your rival.",
-    intro: "A duel for the pot. You choose what to risk, and nobody else sees the amount.",
+    motto: "Winner takes the pot",
+    intro:
+      "Every bluff holds until the claws come down. You choose your bear, your grip and your wager in secret, and your opponent does the same.",
     facts: [
       ["You put in", "A secret wager in CLAW, ZAMA, USDC, USDT or WETH: 5, 10 or 25 (WETH: 0.05, 0.1 or 0.25)"],
       ["Winner gets", "The pot, which is twice the smaller wager"],
@@ -52,9 +53,9 @@ const MACHINES = [
   {
     id: "blind",
     name: "Blind Claw",
-    motto: "Outguess your rival.",
+    motto: "Every bear counts",
     intro:
-      "Share 100 grip between the orange, yellow, green, blue and pink bears. The stronger grip takes each one, and more bears wins.",
+      "Pick your battles. You can’t grip them all. Share 100 points of grip between five bears in secret, and take more than your opponent.",
     facts: [
       ["You put in", "10 CLAW, ZAMA, USDC or USDT, or 0.1 WETH"],
       ["Winner gets", "Both entries, less 5% for ClawFi"],
@@ -63,6 +64,21 @@ const MACHINES = [
       ["Luck", "None. There are no dice, only what you and your rival chose"],
     ],
     play: "Play Blind Claw",
+  },
+  {
+    id: "yield",
+    name: "Yield Catcher",
+    motto: "Your claw, their yield",
+    intro:
+      "Follow the clues, seal your offer, and claw in what others gave up. Read the seller better than your opponents, and the bear is yours.",
+    facts: [
+      ["You put in", "A secret percentage of a bear’s worth, with test USDC locked, and a small claw fee"],
+      ["Winner gets", "The bear and what is locked inside it, once its loan is paid off and it wakes"],
+      ["If you do not catch it", "Your locked money comes back. Fees do not"],
+      ["If nobody offers enough", "The bear goes home, and can return after a day"],
+      ["Your rival", "Every other claw on the same bear"],
+    ],
+    play: "Play Yield Catcher",
   },
 ] as const;
 
@@ -166,11 +182,11 @@ export default function DocsPage() {
           </ol>
         </section>
 
-        <section id="machines" className={styles.card}>
+        <section id="machines" className={`${styles.card} ${styles.wide}`}>
           <h2>The machines</h2>
           <p>
-            Face-Off and Blind Claw are duels against a rival. <a href="#yield">Yield Catcher</a> is one you set and
-            come back to.
+            Face-Off and Blind Claw are duels against a rival. Yield Catcher is one you set and come back to, and{" "}
+            <a href="#yield">has its own guide below</a>.
           </p>
           <div className={styles.machines}>
             {MACHINES.map((machine) => (
@@ -202,7 +218,7 @@ export default function DocsPage() {
         </section>
 
         <section id="yield" className={styles.card}>
-          <h2>Yield Catcher</h2>
+          <h2>Yield Catcher in four steps</h2>
           <p>
             Leave a claw waiting and come back to see what you caught, or play detective on a bear nobody has caught
             yet. Every number you offer stays yours.
@@ -230,9 +246,6 @@ export default function DocsPage() {
             catches. When the game reaches mainnet, gadgets can become power-ups and boosters. Every bear you bring home
             also closes a case file, and an album and ranks keep count.
           </p>
-          <Link href="/play/yield" className={styles.button}>
-            Play Yield Catcher
-          </Link>
         </section>
 
         <section id="bears" className={styles.card}>

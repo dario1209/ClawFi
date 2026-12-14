@@ -17,20 +17,20 @@ const MACHINES = [
   {
     id: "wager",
     name: "Face-Off",
-    line: "Bet CLAW in secret. Two claws drop, and the winner takes the pot.",
+    line: "Every bluff holds until the claws come down.",
     tag: "Winner takes the pot",
   },
   {
     id: "blind",
     name: "Blind Claw",
-    line: "Share 100 grip between five bears in secret. Take more of them than your rival.",
-    tag: "Outguess your rival",
+    line: "Pick your battles. You can't grip them all.",
+    tag: "Every bear counts",
   },
   {
     id: "yield",
     name: "Yield Catcher",
-    line: "Hang your claw with a secret offer, and catch the bears others let go.",
-    tag: "Set it and come back",
+    line: "Follow the clues, seal your offer, and claw in what others gave up.",
+    tag: "Your claw, their yield",
   },
 ] as const;
 

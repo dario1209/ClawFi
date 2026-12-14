@@ -198,7 +198,7 @@
 
 .machines {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin: 18px 0;
 }
@@ -214,6 +214,22 @@
 
 .machine h3 {
   margin-top: 0;
+}
+
+/* Three machines side by side need more room than the column of text. */
+@media (min-width: 901px) {
+  .column .wide {
+    position: relative;
+    left: 50%;
+    width: min(1100px, calc(100vw - 48px));
+    translate: -50% 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .machines {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .cabinet {
@@ -409,7 +425,6 @@
 
 @media (max-width: 640px) {
   .steps,
-  .machines,
   .secrets,
   .personalities {
     grid-template-columns: 1fr;
