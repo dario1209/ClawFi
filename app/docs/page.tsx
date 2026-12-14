@@ -469,7 +469,7 @@ export default function DocsPage() {
         </section>
 
         <footer className={styles.ready}>
-          <h2>The bears are waiting</h2>
+          <h2>The claws are waiting</h2>
           <Link href="/machines" className={styles.button}>
             Choose your machine
           </Link>
