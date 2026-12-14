@@ -30,7 +30,7 @@ const SECTIONS = [
 const STEPS = [
   ["Pick a bear", "Move the claw over one of the five bears. Drag it, use the joystick or the arrow keys, or just tap a bear."],
   ["Split your strength", "You have 100 points. Share them between grip and a steady hand."],
-  ["Drop the claw", "Press Drop the claw. Your choice is sealed, so your rival cannot see or answer it."],
+  ["Drop the claw", "Press Drop the claw. Your choice is sealed, so your opponent cannot see or answer it."],
   ["See who caught it", "Both claws come down. Only the winner and the bear they caught are shown."],
 ] as const;
 
@@ -155,7 +155,7 @@ export default function DocsPage() {
           <h1>How to play ClawFi</h1>
           <p className={styles.lead}>
             Two claws, five teddy bears and one painted machine. Choose in secret, drop your claw, and catch a better
-            bear than your rival.
+            bear than your opponent.
           </p>
           <Link href="/machines" className={styles.button}>
             Play now
@@ -308,7 +308,7 @@ export default function DocsPage() {
           </ul>
           <p className={styles.tip}>
             <strong>A thought before you drop:</strong> the Legendary bear needs a lot of grip, which leaves little for a
-            steady hand. A rival who guesses where you are going can get there first.
+            steady hand. An opponent who guesses where you are going can get there first.
           </p>
 
           <h3>Who is on the other claw</h3>
@@ -329,7 +329,7 @@ export default function DocsPage() {
         <section id="secrets" className={styles.card}>
           <h2>What stays secret</h2>
           <p>
-            Your move is locked away before the two are compared, using the Zama Protocol. Your rival cannot peek, and
+            Your move is locked away before the two are compared, using the Zama Protocol. Your opponent cannot peek, and
             moving second gives no advantage.
           </p>
           <div className={styles.secrets}>
