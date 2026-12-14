@@ -44,9 +44,9 @@ const MACHINES = [
     facts: [
       ["You put in", "A secret wager in CLAW, ZAMA, USDC, USDT or WETH: 5, 10 or 25 (WETH: 0.05, 0.1 or 0.25)"],
       ["Winner gets", "The pot, which is twice the smaller wager"],
-      ["If you wagered more", "Everything above your rival’s wager comes back to you"],
+      ["If you wagered more", "Everything above your opponent’s wager comes back to you"],
       ["On a draw", "Both wagers come back"],
-      ["Your rival", "Someone playing with the same coin as you"],
+      ["Your opponent", "Someone playing with the same coin as you"],
     ],
     play: "Play Face-Off",
   },
@@ -61,7 +61,7 @@ const MACHINES = [
       ["Winner gets", "Both entries, less 5% for ClawFi"],
       ["Equal grip on a bear", "It stays in the machine"],
       ["On a draw", "Both entries come back"],
-      ["Luck", "None. There are no dice, only what you and your rival chose"],
+      ["Luck", "None. There are no dice, only what you and your opponent chose"],
     ],
     play: "Play Blind Claw",
   },
@@ -76,7 +76,7 @@ const MACHINES = [
       ["Winner gets", "The bear and what is locked inside it, once its loan is paid off and it wakes"],
       ["If you do not catch it", "Your locked money comes back. Fees do not"],
       ["If nobody offers enough", "The bear goes home, and can return after a day"],
-      ["Your rival", "Every other claw on the same bear"],
+      ["Your opponent", "Every other claw on the same bear"],
     ],
     play: "Play Yield Catcher",
   },
@@ -185,7 +185,7 @@ export default function DocsPage() {
         <section id="machines" className={`${styles.card} ${styles.wide}`}>
           <h2>The machines</h2>
           <p>
-            Face-Off and Blind Claw are duels against a rival. Yield Catcher is one you set and come back to, and{" "}
+            Face-Off and Blind Claw are duels against an opponent. Yield Catcher is one you set and come back to, and{" "}
             <a href="#yield">has its own guide below</a>.
           </p>
           <div className={styles.machines}>
@@ -212,7 +212,7 @@ export default function DocsPage() {
             ))}
           </div>
           <p className={styles.note}>
-            <strong>A thought for Blind Claw:</strong> three bears are enough to win, but a rival who guesses which three
+            <strong>A thought for Blind Claw:</strong> three bears are enough to win, but an opponent who guesses which three
             can beat you. Keep changing your split.
           </p>
         </section>
