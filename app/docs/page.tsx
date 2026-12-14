@@ -30,7 +30,7 @@ const SECTIONS = [
 const STEPS = [
   ["Pick a bear", "Move the claw over one of the five bears. Drag it, use the joystick or the arrow keys, or just tap a bear."],
   ["Split your strength", "You have 100 points. Share them between grip and a steady hand."],
-  ["Drop the claw", "Press Drop the claw. Your choice is sealed, so your rival cannot see or answer it."],
+  ["Drop the claw", "Press Drop the claw. Your choice is sealed, so your opponent cannot see or answer it."],
   ["See who caught it", "Both claws come down. Only the winner and the bear they caught are shown."],
 ] as const;
 
@@ -38,31 +38,47 @@ const MACHINES = [
   {
     id: "wager",
     name: "Face-Off",
-    motto: "Beat your rival.",
-    intro: "A duel for the pot. You choose what to risk, and nobody else sees the amount.",
+    motto: "Winner takes the pot",
+    intro:
+      "Every bluff holds until the claws come down. You choose your bear, your grip and your wager in secret, and your opponent does the same.",
     facts: [
       ["You put in", "A secret wager in CLAW, ZAMA, USDC, USDT or WETH: 5, 10 or 25 (WETH: 0.05, 0.1 or 0.25)"],
       ["Winner gets", "The pot, which is twice the smaller wager"],
-      ["If you wagered more", "Everything above your rival’s wager comes back to you"],
+      ["If you wagered more", "Everything above your opponent’s wager comes back to you"],
       ["On a draw", "Both wagers come back"],
-      ["Your rival", "Someone playing with the same coin as you"],
+      ["Your opponent", "Someone playing with the same coin as you"],
     ],
     play: "Play Face-Off",
   },
   {
     id: "blind",
     name: "Blind Claw",
-    motto: "Outguess your rival.",
+    motto: "Every bear counts",
     intro:
-      "Share 100 grip between the orange, yellow, green, blue and pink bears. The stronger grip takes each one, and more bears wins.",
+      "Pick your battles. You can’t grip them all. Share 100 points of grip between five bears in secret, and take more than your opponent.",
     facts: [
       ["You put in", "10 CLAW, ZAMA, USDC or USDT, or 0.1 WETH"],
       ["Winner gets", "Both entries, less 5% for ClawFi"],
       ["Equal grip on a bear", "It stays in the machine"],
       ["On a draw", "Both entries come back"],
-      ["Luck", "None. There are no dice, only what you and your rival chose"],
+      ["Luck", "None. There are no dice, only what you and your opponent chose"],
     ],
     play: "Play Blind Claw",
+  },
+  {
+    id: "yield",
+    name: "Yield Catcher",
+    motto: "Your claw, their yield",
+    intro:
+      "Follow the clues, seal your offer, and claw in what others gave up. Read the seller better than your opponents, and the bear is yours.",
+    facts: [
+      ["You put in", "A secret percentage of a bear’s worth, with test USDC locked, and a small claw fee"],
+      ["Winner gets", "The bear and what is locked inside it, once its loan is paid off and it wakes"],
+      ["If you do not catch it", "Your locked money comes back. Fees do not"],
+      ["If nobody offers enough", "The bear goes home, and can return after a day"],
+      ["Your opponent", "Every other claw on the same bear"],
+    ],
+    play: "Play Yield Catcher",
   },
 ] as const;
 
@@ -139,7 +155,7 @@ export default function DocsPage() {
           <h1>How to play ClawFi</h1>
           <p className={styles.lead}>
             Two claws, five teddy bears and one painted machine. Choose in secret, drop your claw, and catch a better
-            bear than your rival.
+            bear than your opponent.
           </p>
           <Link href="/machines" className={styles.button}>
             Play now
@@ -166,11 +182,11 @@ export default function DocsPage() {
           </ol>
         </section>
 
-        <section id="machines" className={styles.card}>
+        <section id="machines" className={`${styles.card} ${styles.wide}`}>
           <h2>The machines</h2>
           <p>
-            Face-Off and Blind Claw are duels against a rival. <a href="#yield">Yield Catcher</a> is one you set and
-            come back to.
+            Face-Off and Blind Claw are duels against an opponent. Yield Catcher is one you set and come back to, and{" "}
+            <a href="#yield">has its own guide below</a>.
           </p>
           <div className={styles.machines}>
             {MACHINES.map((machine) => (
@@ -196,13 +212,13 @@ export default function DocsPage() {
             ))}
           </div>
           <p className={styles.note}>
-            <strong>A thought for Blind Claw:</strong> three bears are enough to win, but a rival who guesses which three
+            <strong>A thought for Blind Claw:</strong> three bears are enough to win, but an opponent who guesses which three
             can beat you. Keep changing your split.
           </p>
         </section>
 
         <section id="yield" className={styles.card}>
-          <h2>Yield Catcher</h2>
+          <h2>Yield Catcher in four steps</h2>
           <p>
             Leave a claw waiting and come back to see what you caught, or play detective on a bear nobody has caught
             yet. Every number you offer stays yours.
@@ -230,9 +246,6 @@ export default function DocsPage() {
             catches. When the game reaches mainnet, gadgets can become power-ups and boosters. Every bear you bring home
             also closes a case file, and an album and ranks keep count.
           </p>
-          <Link href="/play/yield" className={styles.button}>
-            Play Yield Catcher
-          </Link>
         </section>
 
         <section id="bears" className={styles.card}>
@@ -295,7 +308,7 @@ export default function DocsPage() {
           </ul>
           <p className={styles.tip}>
             <strong>A thought before you drop:</strong> the Legendary bear needs a lot of grip, which leaves little for a
-            steady hand. A rival who guesses where you are going can get there first.
+            steady hand. An opponent who guesses where you are going can get there first.
           </p>
 
           <h3>Who is on the other claw</h3>
@@ -316,7 +329,7 @@ export default function DocsPage() {
         <section id="secrets" className={styles.card}>
           <h2>What stays secret</h2>
           <p>
-            Your move is locked away before the two are compared, using the Zama Protocol. Your rival cannot peek, and
+            Your move is locked away before the two are compared, using the Zama Protocol. Your opponent cannot peek, and
             moving second gives no advantage.
           </p>
           <div className={styles.secrets}>
