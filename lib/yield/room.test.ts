@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { memoryStore } from "../guest/storage";
-import { buy, DECOR, emptyRoom, keepsakeFor, KEEPSAKES, loadRoom, place, rename, reward, saveRoom } from "./room";
+import { buy, collected, emptyRoom, GADGETS, has, loadRoom, rename, repaid, reward, saveRoom, sums } from "./room";
 import type { CaughtView } from "./types";
 
 const bear = (state: CaughtView["state"], id = 1n): CaughtView => ({
@@ -14,7 +14,7 @@ const bear = (state: CaughtView["state"], id = 1n): CaughtView => ({
 });
 
 describe("the player's cabinet", () => {
-  it("gives crystals once for each stage a bear reaches, and a keepsake on the shelf", () => {
+  it("gives crystals once for each stage a bear reaches, and a case file on the shelf", () => {
     let room = reward(emptyRoom(), [bear("hurt")], []).room;
     expect(room.crystals).toBe(10);
     expect(reward(room, [bear("hurt")], []).gained).toBe(0);
@@ -23,8 +23,8 @@ describe("the player's cabinet", () => {
     expect(reward(room, [bear("ready")], []).gained).toBe(0);
     const done = reward(room, [bear("collected")], []);
     expect(done.room.crystals).toBe(40);
-    expect(done.kept).toEqual([{ bear: "1", kind: keepsakeFor(1n) }]);
-    expect(reward(done.room, [bear("collected")], []).kept).toEqual([]);
+    expect(done.filed).toBe(1);
+    expect(reward(done.room, [bear("collected")], []).filed).toBe(0);
   });
 
   it("rewards every stage a bear passed while the player was away, and nothing for a lost one", () => {
@@ -39,22 +39,26 @@ describe("the player's cabinet", () => {
     expect(reward(room, [], [sale]).gained).toBe(0);
   });
 
-  it("sells each piece once, only when there are crystals for it", () => {
+  it("sells each gadget once, only when there are crystals for it", () => {
     const poor = { ...emptyRoom(), crystals: 10 };
-    expect(buy(poor, "cushion")).toBe(poor);
-    const rich = buy({ ...emptyRoom(), crystals: 100 }, "cushion");
-    expect([rich.crystals, rich.owned]).toEqual([80, ["cushion"]]);
-    expect(buy(rich, "cushion")).toBe(rich);
+    expect(buy(poor, "glass")).toBe(poor);
+    const rich = buy({ ...emptyRoom(), crystals: 100 }, "glass");
+    expect([rich.crystals, rich.owned]).toEqual([80, ["glass"]]);
+    expect(buy(rich, "glass")).toBe(rich);
   });
 
-  it("moves a piece between spots, and places only what is owned", () => {
-    const room = { ...emptyRoom(), owned: ["rug" as const, "lamp" as const] };
-    const moved = place(place(room, 0, "rug"), 2, "rug");
-    expect(moved.placed).toEqual({ 2: "rug" });
-    expect(place(moved, 2, "lamp").placed).toEqual({ 2: "lamp" });
-    expect(place(moved, 2, null).placed).toEqual({});
-    expect(place(room, 1, "machine")).toBe(room);
-    expect(place(room, 99, "rug")).toBe(room);
+  it("puts the scales in every kit from the start", () => {
+    expect(has(emptyRoom(), "scales")).toBe(true);
+    expect(has(emptyRoom(), "glass")).toBe(false);
+  });
+
+  it("gives back the crystals spent on furniture", () => {
+    const store = memoryStore();
+    store.set("clawfi.yield.room.0xabc", JSON.stringify({ crystals: 5, owned: ["cushion"], placed: { 0: "cushion" } }));
+    const room = loadRoom(store, "0xabc");
+    expect([room.crystals, room.owned]).toEqual([25, []]);
+    saveRoom(store, "0xabc", room);
+    expect(loadRoom(store, "0xabc").crystals).toBe(25);
   });
 
   it("keeps each account's room, with names, and shrugs off a damaged one", () => {
@@ -66,8 +70,14 @@ describe("the player's cabinet", () => {
     expect(loadRoom(store, "0xdef")).toEqual(emptyRoom());
   });
 
-  it("prices every piece within reach of a few rescues", () => {
-    expect(Math.max(...DECOR.map((d) => d.price))).toBeLessThanOrEqual(80);
-    expect(new Set(KEEPSAKES).size).toBe(KEEPSAKES.length);
+  it("works out a case's gain only from figures it has seen", () => {
+    expect(sums(emptyRoom(), 1n, 50n)).toEqual({ loan: null, brought: null, gain: null });
+    const paidOff = repaid(emptyRoom(), 1n, 100n);
+    expect(sums(paidOff, 1n, 50n).gain).toBeNull();
+    expect(sums(collected(paidOff, 1n, 300n), 1n, 50n)).toEqual({ loan: 100n, brought: 300n, gain: 150n });
+  });
+
+  it("prices every gadget within reach of a few rescues", () => {
+    expect(Math.max(...GADGETS.map((g) => g.price))).toBeLessThanOrEqual(80);
   });
 });

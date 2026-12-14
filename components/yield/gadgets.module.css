@@ -1,0 +1,45 @@
+/* The detective's gadgets and what they read out. */
+
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.readings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  text-align: left;
+}
+
+.readings > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.readings dd {
+  margin: 0;
+  font-weight: 800;
+  text-align: right;
+}
+
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 800;
+}
+
+.note {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.big {
+  font-family: var(--font-display), serif;
+  font-size: 2.6rem;
+}

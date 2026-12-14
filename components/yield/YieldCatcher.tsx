@@ -7,7 +7,7 @@ import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/
 import { browserStore, memoryStore, type KeyValueStore } from "@/lib/guest/storage";
 import { browserYield, catcherConfigured } from "@/lib/yield/browser";
 import { createPreviewYield } from "@/lib/yield/preview";
-import { buy, emptyRoom, loadRoom, place, rename, repaid, reward, saveRoom, KEEPSAKES, type Room } from "@/lib/yield/room";
+import { buy, collected, emptyRoom, GADGETS, has, loadRoom, rename, repaid, reward, saveRoom, sums, type Room } from "@/lib/yield/room";
 import {
   COLOR_NAMES,
   YieldError,
@@ -24,11 +24,12 @@ import { Album } from "./Album";
 import { Crystal } from "./art";
 import { Cabinet } from "./Cabinet";
 import { CaseFile } from "./CaseFile";
-import { amount } from "./format";
+import { amount, timeLeft } from "./format";
 import { HowToPlay } from "./HowToPlay";
 import { Replay } from "./Replay";
 import { Scene } from "./Scene";
 import { ClawCard, Sell, SetClaw, Sheet } from "./Sheets";
+import { Sums } from "./Sums";
 import styles from "./yield.module.css";
 
 const STEPS: Record<Step, string> = {
@@ -91,28 +92,16 @@ function DockButton({
 }
 
 /** What a collected bear brought, and how that compares with what it cost. */
-function Homecoming({ bear, loan, onClose }: { bear: CaughtView; loan?: string; onClose: () => void }) {
-  // The loan is only known when it was paid off in this browser, and a gain without it would be wrong.
-  const gain = loan === undefined || bear.paid === 0n ? null : bear.collateral - bear.paid - BigInt(loan);
+function Homecoming({ bear, room, onClose }: { bear: CaughtView; room: Room; onClose: () => void }) {
+  const figures = sums(room, bear.id, bear.paid);
   return (
     <div className={styles.form}>
       <p>
         <strong>You collected {amount(bear.collateral)}.</strong> It is in your wallet as the asset that was locked, so
         your claw money does not change.
       </p>
-      {gain !== null && (
-        <dl className={styles.sums}>
-          <dt>Collected</dt>
-          <dd>{amount(bear.collateral)}</dd>
-          <dt>You paid for the bear</dt>
-          <dd>{amount(bear.paid)}</dd>
-          <dt>Loan you paid off</dt>
-          <dd>{amount(BigInt(loan!))}</dd>
-          <dt>{gain < 0n ? "Your loss" : "Your gain"}</dt>
-          <dd>{amount(gain < 0n ? -gain : gain)}</dd>
-        </dl>
-      )}
-      <p className={styles.fine}>Claw and clue fees are not counted.</p>
+      <Sums paid={bear.paid} {...figures} />
+      <p className={styles.fine}>Claw and clue fees are not counted. The case file is in your cabinet.</p>
       <button type="button" className={styles.primary} onClick={onClose}>
         Back to my cabinet
       </button>
@@ -173,9 +162,9 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       const result = reward(loadRoom(store, owner), next.caught, next.sold);
       if (result.gained > 0) {
         saveRoom(store, owner, result.room);
-        const keepsake = result.kept.map((k) => ` and a ${KEEPSAKES[k.kind].toLowerCase()}`).join("");
+        const file = result.filed > 0 ? " and closed a case file" : "";
         setNotice((current) => ({
-          text: `${current?.good ? `${current.text} ` : ""}You earned ${result.gained} crystals${keepsake}.`,
+          text: `${current?.good ? `${current.text} ` : ""}You earned ${result.gained} crystals${file}.`,
           good: true,
         }));
       }
@@ -206,10 +195,12 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
   // The record is opened only when the album is, and again when a claw of the player's has gone.
   const hanging = snapshot?.rail.filter((claw) => claw.mine).length ?? 0;
   const caughtCount = snapshot?.album.length ?? 0;
-  useEffect(() => {
-    if (tab !== "album") return;
+  const readRecord = useCallback(() => {
     source.record().then(setRecord, (error) => console.warn("could not open the record", error));
-  }, [tab, source, hanging, caughtCount]);
+  }, [source]);
+  useEffect(() => {
+    if (tab === "album") readRecord();
+  }, [tab, readRecord, hanging, caughtCount]);
 
   /** Runs one thing the player asked for, saying where it has got to and what came of it. */
   async function act<T>(job: (progress: Progress) => Promise<T>, after?: (result: T) => void) {
@@ -261,6 +252,12 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       () => say("Test money added."),
     );
   const visit = visits[0];
+  // The pocket watch speaks up in the last minute of a case the player has something riding on.
+  const closing = has(room, "watch")
+    ? snapshot.bears.find(
+        (b) => b?.case && (b.mine || b.case.myClaw) && b.case.closesAt > now && b.case.closesAt - now <= 60,
+      )
+    : null;
 
   return (
     <div className={styles.game}>
@@ -286,6 +283,13 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       <p className={styles.status} role="status" data-good={notice?.good} data-show={Boolean(busy ?? notice)}>
         {busy ?? notice?.text}
       </p>
+
+      {closing?.case && (
+        <p className={styles.refund} role="alert">
+          Your pocket watch: the {COLOR_NAMES[closing.color]} bear&apos;s case closes in{" "}
+          {timeLeft(closing.case.closesAt, now)}.
+        </p>
+      )}
 
       {snapshot.refunds.length > 0 && (
         <p className={styles.refund}>
@@ -318,6 +322,9 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
               look={room.look}
               caught={snapshot.album.length}
               busy={Boolean(busy)}
+              kit={GADGETS.filter((gadget) => has(room, gadget.id)).map((gadget) => gadget.id)}
+              record={record}
+              onNotebook={readRecord}
               onBack={() => setCaseId(null)}
               onName={(name) => keep((r) => rename(r, caseId, name))}
               onDrawer={(drawer) =>
@@ -380,11 +387,13 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           onCollect={(b) =>
             void act(
               () => source.collect(b.id),
-              () => setHome(b),
+              () => {
+                keep((r) => collected(r, b.id, b.collateral));
+                setHome(b);
+              },
             )
           }
           onBuy={(id) => keep((r) => buy(r, id))}
-          onPlace={(spot, id) => keep((r) => place(r, spot, id))}
           onName={(id, name) => keep((r) => rename(r, id, name))}
           onMachine={() => show("machine")}
         />
@@ -483,7 +492,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       )}
       {home && !open && !busy && (
         <Sheet title="Home safe" onClose={() => setHome(null)}>
-          <Homecoming bear={home} loan={room.repaid[String(home.id)]} onClose={() => setHome(null)} />
+          <Homecoming bear={home} room={room} onClose={() => setHome(null)} />
         </Sheet>
       )}
       {room.helped && visit && !home && !open && !busy && (

@@ -224,9 +224,11 @@ export default function DocsPage() {
             ))}
           </dl>
           <p>
-            Your own cabinet holds the bears you have brought home. Catching and caring earn crystals for furniture,
-            each bear leaves a keepsake, and an album and ranks keep count. All of it is for looks: none of it changes
-            how a claw catches.
+            Your own cabinet holds the bears you have brought home. Catching and caring earn crystals for a
+            detective&apos;s kit: scales, a magnifying glass, a storm glass, a case notebook and a pocket watch. They
+            help you read a case and show only what is already open to everyone, so none of them changes how a claw
+            catches. When the game reaches mainnet, gadgets can become power-ups and boosters. Every bear you bring home
+            also closes a case file, and an album and ranks keep count.
           </p>
           <Link href="/play/yield" className={styles.button}>
             Play Yield Catcher

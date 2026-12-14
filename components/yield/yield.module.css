@@ -595,11 +595,17 @@
 
 /* What a bear cost and brought, the last line being the difference. */
 .sums {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
   text-align: left;
+}
+
+.sums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .sums dd {
@@ -608,8 +614,7 @@
   text-align: right;
 }
 
-.sums dt:last-of-type,
-.sums dd:last-of-type {
+.sums > div[data-total="true"] {
   padding-top: 4px;
   border-top: 2px solid #c9a98a;
   font-weight: 800;
@@ -929,61 +934,21 @@
   font-weight: 800;
 }
 
-.spots {
+.residents {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 28px;
   margin: 0;
-  padding: 16px;
+  padding: 16px 16px 24px;
   list-style: none;
 }
 
-.spots li {
+.residents li {
   position: relative;
+  width: 130px;
   height: 170px;
-}
-
-.spots li:nth-child(even) {
-  translate: 0 14px;
-}
-
-.place {
-  position: absolute;
-  inset: auto 4% 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  height: 90px;
-  padding: 0;
-  background: none;
-  border: 2px dashed transparent;
-  border-radius: 50%;
-  color: inherit;
-  cursor: pointer;
-}
-
-.place:disabled {
-  cursor: default;
-}
-
-.place[data-ready="true"] {
-  border-color: var(--coral);
-  background: rgb(255 255 255 / 0.55);
-}
-
-/* Some pieces hang or stand tall behind the bear rather than under it. */
-li[data-piece="ribbon"] .place,
-li[data-piece="mobile"] .place {
-  inset: 0 4% auto;
-  align-items: flex-start;
-}
-
-li[data-piece="lamp"] .place,
-li[data-piece="joystick"] .place,
-li[data-piece="machine"] .place {
-  inset: auto auto 4px 0;
-  width: 42%;
 }
 
 .resident {
@@ -1046,7 +1011,7 @@ li[data-piece="machine"] .place {
 
 .patients,
 .shop,
-.keepsakes,
+.files,
 .looks {
   display: flex;
   flex-wrap: wrap;
@@ -1087,14 +1052,20 @@ li[data-piece="machine"] .place {
   text-align: center;
 }
 
-.shop li,
-.keepsakes li {
+.shop li {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   width: 130px;
   font-size: 0.85rem;
+}
+
+/* What a gadget does, with the buy buttons kept level underneath. */
+.use {
+  flex: 1;
+  line-height: 1.35;
+  opacity: 0.8;
 }
 
 .shopArt {
@@ -1116,18 +1087,31 @@ li[data-piece="machine"] .place {
   cursor: pointer;
 }
 
-.shop button[aria-pressed="true"] {
-  background: var(--coral);
-  color: var(--ink-deep);
-}
-
 .shop button:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.keepsakes small {
-  opacity: 0.7;
+/* A case file: a paper folder with a coral tab. */
+.files li {
+  width: 230px;
+  padding: 10px 14px 12px;
+  background: #fbf1de;
+  border: 1px solid #c79e6a;
+  border-top: 6px solid var(--coral);
+  border-radius: 6px 6px 14px 14px;
+  font-size: 0.85rem;
+}
+
+.files h3 {
+  margin: 0;
+  font-family: var(--font-display), serif;
+  font-size: 1.2rem;
+}
+
+.files p {
+  margin: 0 0 8px;
+  text-transform: capitalize;
 }
 
 .album {

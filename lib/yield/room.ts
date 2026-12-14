@@ -1,39 +1,39 @@
 /**
- * The collecting side of Yield Catcher: crystals, keepsakes and the cabinet of your own where rescued bears live. All
+ * The collecting side of Yield Catcher: crystals, case files and the cabinet of your own where rescued bears live. All
  * of it is for looks. It is worked out from what the machine says the player has done and kept in their browser, and none of it
  * changes how a claw catches.
  */
 import type { KeyValueStore } from "../guest/storage";
 import type { CaughtView, SaleView } from "./types";
 
-/** Small pieces of the machine and its painted world. */
-export const KEEPSAKES = [
-  "Red button",
-  "Joystick knob",
-  "Crystal chip",
-  "Pressed petal",
-  "Rose ribbon",
-  "Honey ribbon",
-  "Brass prong",
-  "Cloud tuft",
-] as const;
+export type GadgetId = "scales" | "glass" | "storm" | "notebook" | "watch";
+export type Gadget = { id: GadgetId; name: string; price: number; use: string };
 
-export type DecorId = "cushion" | "rug" | "button" | "ribbon" | "joystick" | "lamp" | "mobile" | "machine";
-export type Decor = { id: DecorId; name: string; price: number };
-
-export const DECOR: readonly Decor[] = [
-  { id: "cushion", name: "Cloud cushion", price: 20 },
-  { id: "rug", name: "Petal rug", price: 20 },
-  { id: "button", name: "Big red button", price: 30 },
-  { id: "ribbon", name: "Ribbon bunting", price: 30 },
-  { id: "joystick", name: "Play joystick", price: 40 },
-  { id: "lamp", name: "Crystal lamp", price: 50 },
-  { id: "mobile", name: "Hanging claw", price: 60 },
-  { id: "machine", name: "Tiny claw machine", price: 80 },
+/**
+ * A detective's kit. Each gadget shows something anyone could work out from the network, so owning one never changes
+ * how a claw catches.
+ */
+export const GADGETS: readonly Gadget[] = [
+  { id: "scales", name: "Scales", price: 0, use: "Weigh a percentage: what you would pay, collect and gain." },
+  { id: "glass", name: "Magnifying glass", price: 20, use: "What a bear holds, what it owes and when it wakes." },
+  { id: "storm", name: "Storm glass", price: 30, use: "How far the price can fall before a bear is in trouble." },
+  { id: "notebook", name: "Case notebook", price: 40, use: "Your finished claws, and which of them caught." },
+  { id: "watch", name: "Pocket watch", price: 50, use: "A warning one minute before your case closes." },
 ];
 
-/** Places in the room that can hold one piece each. */
+/** Rescued bears out in the cabinet at once. */
 export const SPOTS = 6;
+/** What the furniture that gadgets replaced had cost, to give back to anyone who bought it. */
+const REFUNDS: Record<string, number> = {
+  cushion: 20,
+  rug: 20,
+  button: 30,
+  ribbon: 30,
+  joystick: 40,
+  lamp: 50,
+  mobile: 60,
+  machine: 80,
+};
 const NAME_LENGTH = 20;
 
 /** How far one bear has got, which decides what has been given for it. */
@@ -41,22 +41,19 @@ type Stage = "caught" | "patched" | "shelved" | "sold";
 const REWARD: Record<Stage, number> = { caught: 10, patched: 10, shelved: 20, sold: 10 };
 const STAGES: Stage[] = ["caught", "patched", "shelved"];
 
-export type Keepsake = { bear: string; kind: number };
-
 export type Room = {
   crystals: number;
   /** Bear number to the last stage rewarded, so nothing is given twice. */
   given: Record<string, Stage>;
-  keepsakes: Keepsake[];
-  owned: DecorId[];
-  /** Spot number to what stands there. */
-  placed: Record<number, DecorId>;
+  owned: GadgetId[];
   /** Bear number to the name the player gave it. */
   names: Record<string, string>;
   /** Which claw look the player picked: a rank number. */
   look: number;
   /** Bear number to the loan the player paid off, so its gain can be shown when it comes home. */
   repaid: Record<string, string>;
+  /** Bear number to what it brought when collected, for its case file. The machine forgets this once it is taken. */
+  collected: Record<string, string>;
   /** The player has seen how to play. */
   helped: boolean;
 };
@@ -64,20 +61,16 @@ export type Room = {
 export const emptyRoom = (): Room => ({
   crystals: 0,
   given: {},
-  keepsakes: [],
   owned: [],
-  placed: {},
   names: {},
   look: 0,
   repaid: {},
+  collected: {},
   helped: false,
 });
 
 const stageOf = (bear: CaughtView): Stage | null =>
   bear.state === "lost" ? null : bear.state === "collected" ? "shelved" : bear.state === "hurt" ? "caught" : "patched";
-
-/** The same bear always leaves the same keepsake, and each kind is as likely as another. */
-export const keepsakeFor = (bear: bigint): number => Number((bear * 2654435761n) % BigInt(KEEPSAKES.length));
 
 /** How a bear carries itself. It shows in the cabinet and the album, and nowhere in the machine's rules. */
 export const TEMPERS = [
@@ -96,9 +89,9 @@ export function reward(
   room: Room,
   caught: CaughtView[],
   sold: SaleView[],
-): { room: Room; gained: number; kept: Keepsake[] } {
+): { room: Room; gained: number; filed: number } {
   const given = { ...room.given };
-  const kept: Keepsake[] = [];
+  let filed = 0;
   let gained = 0;
   for (const bear of caught) {
     const stage = stageOf(bear);
@@ -109,7 +102,7 @@ export function reward(
     if (now <= done) continue;
     for (const reached of STAGES.slice(done + 1, now + 1)) gained += REWARD[reached];
     given[key] = stage;
-    if (stage === "shelved") kept.push({ bear: key, kind: keepsakeFor(bear.id) });
+    if (stage === "shelved") filed++;
   }
   for (const sale of sold) {
     const key = String(sale.id);
@@ -117,25 +110,17 @@ export function reward(
     given[key] = "sold";
     gained += REWARD.sold;
   }
-  const next = { ...room, given, crystals: room.crystals + gained, keepsakes: [...room.keepsakes, ...kept] };
-  return { room: next, gained, kept };
+  return { room: { ...room, given, crystals: room.crystals + gained }, gained, filed };
 }
 
-export function buy(room: Room, id: DecorId): Room {
-  const item = DECOR.find((d) => d.id === id);
-  if (!item || room.owned.includes(id) || room.crystals < item.price) return room;
+/** A free gadget is in every kit from the start. */
+export const has = (room: Room, id: GadgetId): boolean =>
+  room.owned.includes(id) || GADGETS.some((gadget) => gadget.id === id && gadget.price === 0);
+
+export function buy(room: Room, id: GadgetId): Room {
+  const item = GADGETS.find((gadget) => gadget.id === id);
+  if (!item || has(room, id) || room.crystals < item.price) return room;
   return { ...room, crystals: room.crystals - item.price, owned: [...room.owned, id] };
-}
-
-/** Puts an owned piece in a spot, moving it from wherever it was. `null` clears the spot. */
-export function place(room: Room, spot: number, id: DecorId | null): Room {
-  if (spot < 0 || spot >= SPOTS || (id && !room.owned.includes(id))) return room;
-  const placed: Record<number, DecorId> = {};
-  for (const [at, what] of Object.entries(room.placed)) {
-    if (Number(at) !== spot && what !== id) placed[Number(at)] = what;
-  }
-  if (id) placed[spot] = id;
-  return { ...room, placed };
 }
 
 export function rename(room: Room, bear: bigint, name: string): Room {
@@ -151,12 +136,34 @@ export const repaid = (room: Room, bear: bigint, loan: bigint): Room => ({
   repaid: { ...room.repaid, [String(bear)]: String(loan) },
 });
 
+export const collected = (room: Room, bear: bigint, brought: bigint): Room => ({
+  ...room,
+  collected: { ...room.collected, [String(bear)]: String(brought) },
+});
+
+/** What a bear cost and brought. A figure this browser did not see stays null rather than being guessed. */
+export function sums(room: Room, bear: bigint, paid: bigint) {
+  const loan = room.repaid[String(bear)];
+  const brought = room.collected[String(bear)];
+  const known = { loan: loan === undefined ? null : BigInt(loan), brought: brought === undefined ? null : BigInt(brought) };
+  const gain = known.loan === null || known.brought === null || paid === 0n ? null : known.brought - paid - known.loan;
+  return { ...known, gain };
+}
+
 const key = (owner: string) => `clawfi.yield.room.${owner.toLowerCase()}`;
 
 export function loadRoom(store: KeyValueStore, owner: string): Room {
   try {
     const saved = JSON.parse(store.get(key(owner)) ?? "null") as Partial<Room> | null;
-    return saved && typeof saved === "object" ? { ...emptyRoom(), ...saved } : emptyRoom();
+    if (!saved || typeof saved !== "object") return emptyRoom();
+    const { placed: _furniture, keepsakes: _keepsakes, ...kept } = saved as Partial<Room> & {
+      placed?: unknown;
+      keepsakes?: unknown;
+    };
+    const room = { ...emptyRoom(), ...kept };
+    const owned = room.owned.filter((id) => GADGETS.some((gadget) => gadget.id === id));
+    const refund = room.owned.reduce((sum, id) => sum + (REFUNDS[id] ?? 0), 0);
+    return { ...room, owned, crystals: room.crystals + refund };
   } catch {
     return emptyRoom();
   }

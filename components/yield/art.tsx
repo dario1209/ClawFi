@@ -1,7 +1,6 @@
 /** Yield Catcher's pictures, all made from the painted ClawFi world: the bears, the claws and the cabinet's pieces. */
 import { useId } from "react";
 import { ART } from "@/lib/art";
-import { KEEPSAKES, type DecorId } from "@/lib/yield/room";
 import { COLOR_NAMES } from "@/lib/yield/types";
 import styles from "./art.module.css";
 
@@ -176,60 +175,3 @@ function Cut({ src, className }: { src: string; className?: string }) {
 }
 
 export const Crystal = () => <Cut src={ART.cabinet.crystal} className={styles.crystalIcon} />;
-
-/** One piece of furniture for the player's cabinet. */
-export function DecorArt({ id }: { id: DecorId }) {
-  switch (id) {
-    case "cushion":
-      return <Cut src={piece("cloud")} className={styles.cushion} />;
-    case "rug":
-      return (
-        <span className={styles.rug}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Cut key={i} src={piece("petal")} />
-          ))}
-        </span>
-      );
-    case "button":
-      return <Cut src={ART.cabinet.button} className={styles.wide} />;
-    case "ribbon":
-      return (
-        <span className={styles.bunting}>
-          <Cut src={piece("wager-bow")} />
-          <Cut src={piece("sponsored-bow")} />
-          <Cut src={piece("wager-bow")} />
-        </span>
-      );
-    case "joystick":
-      return <Cut src={ART.cabinet.joystick} className={styles.tall} />;
-    case "lamp":
-      return <Cut src={ART.cabinet.crystal} className={styles.lamp} />;
-    case "mobile":
-      return (
-        <span className={styles.mobile}>
-          <Claw look={3} />
-        </span>
-      );
-    case "machine":
-      return <Cut src={piece("wager-base")} className={styles.tall} />;
-  }
-}
-
-const KEEPSAKE_PICTURES = [
-  ART.cabinet.button,
-  ART.cabinet.joystick,
-  ART.cabinet.crystal,
-  piece("petal"),
-  piece("wager-bow"),
-  piece("sponsored-bow"),
-  ART.claw.left,
-  piece("cloud"),
-];
-
-export function KeepsakeArt({ kind }: { kind: number }) {
-  return (
-    <span className={styles.keepsake} title={KEEPSAKES[kind]}>
-      <Cut src={KEEPSAKE_PICTURES[kind]} />
-    </span>
-  );
-}

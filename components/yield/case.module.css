@@ -330,6 +330,48 @@
   margin: 0;
 }
 
+.kit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.kit > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 84px;
+  padding: 6px 4px;
+  background: #fbf1de;
+  border: 2px solid #c79e6a;
+  border-radius: 14px;
+  color: #342a47;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.kit > button > span {
+  width: 38px;
+  height: 38px;
+}
+
+.reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.reading p {
+  margin: 0;
+}
+
 /* ───── The Mind Palace ───── */
 
 .palace {
