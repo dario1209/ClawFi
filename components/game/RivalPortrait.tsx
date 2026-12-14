@@ -13,6 +13,6 @@ const WHO: Record<Rival, string> = {
 export function RivalPortrait({ rival }: { rival: Rival }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a small local drawing
-    <img className={styles.rival} src={ART.rivals[rival]} alt={`Your rival is ${WHO[rival]}`} width={96} height={96} />
+    <img className={styles.rival} src={ART.rivals[rival]} alt={`Your opponent is ${WHO[rival]}`} width={96} height={96} />
   );
 }

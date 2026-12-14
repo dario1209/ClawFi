@@ -39,7 +39,7 @@ const MACHINES = [
     intro:
       "Every bluff holds until the claws come down. You choose your bear, your grip and your wager in secret, and your opponent does the same.",
     facts: [
-      ["You put in", "A secret wager in CLAW, ZAMA, USDC, USDT or WETH: 5, 10 or 25 (WETH: 0.05, 0.1 or 0.25)"],
+      ["You put in", "A secret wager worth about $5, $10 or $25: 5, 10 or 25 CLAW, USDC or USDT, 110, 220 or 550 ZAMA, or 0.0035, 0.007 or 0.017 WETH"],
       ["Winner gets", "The pot, which is twice the smaller wager"],
       ["If you wagered more", "Everything above your opponent’s wager comes back to you"],
       ["On a draw", "Both wagers come back"],
@@ -54,7 +54,7 @@ const MACHINES = [
     intro:
       "Pick your battles. You can’t grip them all. Share 100 points of grip between five bears in secret, and take more than your opponent.",
     facts: [
-      ["You put in", "10 CLAW, ZAMA, USDC or USDT, or 0.1 WETH"],
+      ["You put in", "About $10: 10 CLAW, USDC or USDT, 220 ZAMA or 0.007 WETH"],
       ["Winner gets", "Both entries, less 5% for ClawFi"],
       ["Equal grip on a bear", "It stays in the machine"],
       ["On a draw", "Both entries come back"],
@@ -80,7 +80,7 @@ const MACHINES = [
 ] as const;
 
 const BLIND_STEPS = [
-  ["Pick your coin", "Play with CLAW, ZAMA, USDC or USDT for an entry of 10, or with WETH for 0.1."],
+  ["Pick your coin", "Every entry is worth about $10: 10 CLAW, USDC or USDT, 220 ZAMA, or 0.007 WETH. 1 CLAW counts as 1 USDC."],
   ["Share your grip", "Spread up to 100 points between the orange, yellow, green, blue and pink bears."],
   ["Drop the claws", "Your split is sealed. Until an opponent answers it, it waits, and you can take it back."],
   ["See who took what", "Bear by bear, the stronger grip takes it. Take more than your opponent and the pot is yours."],

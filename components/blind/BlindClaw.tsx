@@ -5,7 +5,6 @@ import { GuestGate } from "@/components/GuestGate";
 import game from "@/components/game/game.module.css";
 import { RivalPortrait } from "@/components/game/RivalPortrait";
 import { Machine, type BearLook, type Scene } from "@/components/machine/Machine";
-import { amount } from "@/components/yield/format";
 import { ART } from "@/lib/art";
 import { blindConfigured, browserBlind } from "@/lib/blind/browser";
 import { createPracticeBlind } from "@/lib/blind/practice";
@@ -21,6 +20,7 @@ import {
 } from "@/lib/blind/types";
 import type { Slot } from "@/lib/game/rules";
 import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/session";
+import { amount } from "./format";
 import { GripControls } from "./GripControls";
 import styles from "./blind.module.css";
 
@@ -38,7 +38,7 @@ const TAKEN: Record<Take, string> = { you: "Yours", rival: "Theirs", none: "Stay
 const STEPS: { steps: Step[]; label: string; live?: true }[] = [
   { steps: ["preparing", "sealing"], label: "Sealing your split" },
   { steps: ["sending"], label: "Dropping your claws", live: true },
-  { steps: ["finding"], label: "Finding a rival", live: true },
+  { steps: ["finding"], label: "Waiting for a player, or the computer", live: true },
   { steps: ["comparing"], label: "Who gets the bears?" },
 ];
 
@@ -84,7 +84,7 @@ const bears = (count: number) => `${count} ${count === 1 ? "bear" : "bears"}`;
 function describe({ coin, takes, winner }: Result, live: boolean): { title: string; detail: string } {
   const mine = takes.filter((take) => take === "you").length;
   const theirs = takes.filter((take) => take === "rival").length;
-  const score = `You took ${bears(mine)} and your rival took ${bears(theirs)}`;
+  const score = `You took ${bears(mine)} and your opponent took ${bears(theirs)}`;
   if (winner === "you") {
     return {
       title: "You win!",
@@ -267,13 +267,13 @@ function Game({ source, onPractice }: { source: BlindSource; onPractice?: () => 
       <aside className={game.panel}>
         <header className={game.intro}>
           <h1 className={game.heading}>Blind Claw</h1>
-          <p className={game.sub}>Five bears, 100 grip, one secret split. Take more bears than your rival.</p>
+          <p className={game.sub}>Five bears, 100 grip, one secret split. Take more bears than your opponent.</p>
           {!live && <p className={game.banner}>Practice match: nothing is at stake.</p>}
         </header>
 
         {aiming && unseen.length > 0 && (
           <p className={styles.extra}>
-            A rival answered your waiting split.
+            Someone answered your waiting split.
             <button
               type="button"
               className={game.practiceLink}
@@ -289,7 +289,7 @@ function Game({ source, onPractice }: { source: BlindSource; onPractice?: () => 
         {aiming &&
           waiting.map((w) => (
             <p key={String(w.id)} className={styles.extra}>
-              Your {amount(w.coin.entry)} {w.coin.name} split is sealed and waiting for a rival.
+              Your {amount(w.coin.entry)} {w.coin.name} split is sealed and waiting for an opponent.
               <button type="button" className={game.practiceLink} disabled={returning} onClick={() => takeBack(w.id)}>
                 Take it back
               </button>
@@ -342,6 +342,7 @@ function Game({ source, onPractice }: { source: BlindSource; onPractice?: () => 
           <div className={game.card} data-winner={result.winner}>
             <RivalPortrait rival={result.rival} />
             <h2 className={game.resultTitle}>{summary.title}</h2>
+            <p>Your opponent: {result.rival === "computer" ? "the computer" : "another player"}</p>
             <p>{summary.detail}</p>
             <button type="button" className={game.dropButton} onClick={() => setPhase({ name: "aim" })}>
               Play again
@@ -373,7 +374,7 @@ function Game({ source, onPractice }: { source: BlindSource; onPractice?: () => 
           <details className={styles.extra}>
             <summary>How it works</summary>
             <p>
-              You and your rival each share 100 grip between the same five bears, and neither sees the other&apos;s
+              You and your opponent each share 100 grip between the same five bears, and neither sees the other&apos;s
               split. The stronger grip takes each bear. With equal grip the bear stays. Whoever takes more bears wins
               the pot, less ClawFi&apos;s 5%. There are no dice.
             </p>

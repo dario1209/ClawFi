@@ -62,7 +62,11 @@ export function browserBlind(): BlindSource {
   return (source = {
     ...live,
     play: (...args) => inTurn(() => live.play(...args)).finally(restock),
-    catchUp: () => inTurn(() => live.catchUp()),
+    // Asked as the machine opens, so the computer has a split waiting by the time the player's grip is shared.
+    catchUp: () => {
+      restock();
+      return inTurn(() => live.catchUp());
+    },
     withdraw: (id) => inTurn(() => live.withdraw(id)),
     topUp:
       FAUCET && isAddress(FAUCET)

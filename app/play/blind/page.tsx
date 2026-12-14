@@ -4,7 +4,7 @@ import { SiteHeader } from "@/components/site/SiteHeader";
 
 export const metadata: Metadata = {
   title: "Blind Claw · ClawFi",
-  description: "Share your grip between five bears and take more of them than your rival.",
+  description: "Share your grip between five bears and take more of them than your opponent.",
 };
 
 export default function BlindPage() {

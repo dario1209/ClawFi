@@ -16,8 +16,12 @@ export type StakeToken = {
 
 export const TOKEN_UNIT = 1_000_000n;
 
-/** The amounts a player can wager. The house always puts up the largest, so each is matched in full. */
-export const wagerOptions = (name: string): readonly number[] => (name === "WETH" ? [0.05, 0.1, 0.25] : [5, 10, 25]);
+/**
+ * The amounts a player can wager, worth about $5, $10 and $25 in every token, counting 1 CLAW as 1 USDC (prices of
+ * 2026-12-14). The house always puts up the largest, so each is matched in full.
+ */
+const WAGERS: Record<string, readonly number[]> = { ZAMA: [110, 220, 550], WETH: [0.0035, 0.007, 0.017] };
+export const wagerOptions = (name: string): readonly number[] => WAGERS[name] ?? [5, 10, 25];
 
 /** A wager in the token's smallest units. */
 export const toUnits = (amount: number) => BigInt(Math.round(amount * Number(TOKEN_UNIT)));

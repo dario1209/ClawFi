@@ -5,10 +5,10 @@ import { BlindError, UNIT, type BlindSource, type Coin, type Result } from "./ty
 
 const COINS: Coin[] = [
   { index: 0, name: "CLAW", entry: 10n * UNIT },
-  { index: 1, name: "ZAMA", entry: 10n * UNIT },
+  { index: 1, name: "ZAMA", entry: 220n * UNIT },
   { index: 2, name: "USDC", entry: 10n * UNIT },
   { index: 3, name: "USDT", entry: 10n * UNIT },
-  { index: 4, name: "WETH", entry: UNIT / 10n },
+  { index: 4, name: "WETH", entry: (7n * UNIT) / 1000n },
 ];
 /** Each coin starts with enough for ten matches. */
 const MATCHES = 10n;

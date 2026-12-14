@@ -246,18 +246,27 @@ async function upkeep() {
 
   // Before the house signs in, so that a house with nothing left for fees can still be rescued.
   await step("fees", topUpGas);
-  // Before the matches too: it needs only the sponsor, and a waiting sale holds up everyone at that machine.
-  await step("yield catcher", supplyCatcher);
+  // Alongside everything else: it needs only the sponsor, and a waiting sale holds up everyone at that machine.
+  const catcher = step("yield catcher", supplyCatcher);
+  try {
+    await houseUpkeep(step);
+  } finally {
+    await catcher;
+  }
+}
+
+async function houseUpkeep(step: (name: string, work: () => Promise<unknown>) => Promise<void>) {
   const ready = await getHouse();
   if (!ready) return;
   await step("coins", ready.topUpCoins);
-  await step("payouts", () => sweep(ready.deps));
   await step("tokens", ready.topUpTokens);
+  // Blind Claw first: a player who has to wait for the computer's split is waiting on screen.
   const { blind } = ready;
   if (blind) {
     await step("blind claw payouts", () => sweepMatches(blind));
     await step("blind claw splits", () => restockSplits(blind));
   }
+  await step("payouts", () => sweep(ready.deps));
   await step("wager challenges", () => restockPool(ready.deps, WAGER_MACHINE_ID, POOL[WAGER_MACHINE_ID]));
   // One step each, so a token that fails does not hold up the others.
   for (const { index, name } of ready.tokens.slice(1)) {

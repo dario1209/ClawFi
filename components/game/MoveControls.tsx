@@ -144,7 +144,7 @@ export function MoveControls({
           </div>
           {stake.held !== null && (
             <p className={styles.hint}>
-              {short ? "Not enough for this wager. " : ""}You hold {stake.held.toLocaleString("en-US")} {stake.name}.
+              {short ? "Not enough for this wager. " : ""}You hold {stake.held.toLocaleString("en-US", { maximumFractionDigits: 4 })} {stake.name}.
               Only you can see this.
             </p>
           )}
