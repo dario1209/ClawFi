@@ -105,8 +105,8 @@ export async function allowMachine(actor: Actor): Promise<void> {
 export async function mintMoney(actor: Actor, privately: bigint, openly: bigint): Promise<void> {
   const { address, parts, signer } = actor;
   const c = contracts(parts, signer);
-  const steps = [() => c.dollars.mint(address, privately + openly, { gasLimit: 120_000 })];
-  if (privately > 0n) steps.push(() => c.money.wrap(address, privately, { gasLimit: 600_000 }));
+  const steps = [() => c.dollars.mint(address, privately + openly, { gasLimit: 300_000 })];
+  if (privately > 0n) steps.push(() => c.money.wrap(address, privately, { gasLimit: 2_000_000 }));
   await together(signer, steps);
 }
 
@@ -119,8 +119,8 @@ export async function openPosition(
   const { address, parts, signer } = actor;
   const c = contracts(parts, signer);
   const sent: ContractTransactionResponse[] = [];
-  sent.push(await c.asset.mint(address, offer.collateral, { gasLimit: 120_000 }));
-  sent.push(await c.loans.open(offer.collateral, offer.debt, lockSeconds, { gasLimit: 400_000 }));
+  sent.push(await c.asset.mint(address, offer.collateral, { gasLimit: 300_000 }));
+  sent.push(await c.loans.open(offer.collateral, offer.debt, lockSeconds, { gasLimit: 1_500_000 }));
   const receipts = await Promise.all(sent.map((response) => response.wait()));
   for (const log of receipts[1]?.logs ?? []) {
     const parsed = c.loans.interface.parseLog(log);
