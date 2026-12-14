@@ -16,15 +16,12 @@ export const metadata: Metadata = {
 };
 
 const SECTIONS = [
-  ["start", "How to play"],
   ["machines", "The machines"],
+  ["face-off", "Face-Off"],
+  ["blind-claw", "Blind Claw"],
   ["yield", "Yield Catcher"],
-  ["bears", "Face-Off bears"],
-  ["winning", "Winning"],
-  ["secrets", "Secrets"],
-  ["shelf", "My bears"],
-  ["coins", "Test coins"],
   ["questions", "Questions"],
+  ["coins", "Test coins"],
 ] as const;
 
 const STEPS = [
@@ -80,6 +77,13 @@ const MACHINES = [
     ],
     play: "Play Yield Catcher",
   },
+] as const;
+
+const BLIND_STEPS = [
+  ["Pick your coin", "Play with CLAW, ZAMA, USDC or USDT for an entry of 10, or with WETH for 0.1."],
+  ["Share your grip", "Spread up to 100 points between the orange, yellow, green, blue and pink bears."],
+  ["Drop the claws", "Your split is sealed. Until an opponent answers it, it waits, and you can take it back."],
+  ["See who took what", "Bear by bear, the stronger grip takes it. Take more than your opponent and the pot is yours."],
 ] as const;
 
 const CATCHER_STEPS = [
@@ -151,12 +155,8 @@ export default function DocsPage() {
 
       <div className={styles.column}>
         <header className={styles.hero}>
-          <p className={styles.eyebrow}>Player guide</p>
-          <h1>How to play ClawFi</h1>
-          <p className={styles.lead}>
-            Two claws, five teddy bears and one painted machine. Choose in secret, drop your claw, and catch a better
-            bear than your opponent.
-          </p>
+          <p className={styles.eyebrow}>ClawFi Player Guide</p>
+          <h1>How to play</h1>
           <Link href="/machines" className={styles.button}>
             Play now
           </Link>
@@ -170,23 +170,11 @@ export default function DocsPage() {
           ))}
         </nav>
 
-        <section id="start" className={styles.card}>
-          <h2>A Face-Off in four steps</h2>
-          <ol className={styles.steps}>
-            {STEPS.map(([title, text]) => (
-              <li key={title}>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
         <section id="machines" className={`${styles.card} ${styles.wide}`}>
           <h2>The machines</h2>
           <p>
-            Face-Off and Blind Claw are duels against an opponent. Yield Catcher is one you set and come back to, and{" "}
-            <a href="#yield">has its own guide below</a>.
+            Face-Off and Blind Claw are duels against an opponent. Yield Catcher is one you set and come back to. Each
+            has its own guide below.
           </p>
           <div className={styles.machines}>
             {MACHINES.map((machine) => (
@@ -211,41 +199,18 @@ export default function DocsPage() {
               </article>
             ))}
           </div>
-          <p className={styles.note}>
-            <strong>A thought for Blind Claw:</strong> three bears are enough to win, but an opponent who guesses which three
-            can beat you. Keep changing your split.
-          </p>
         </section>
 
-        <section id="yield" className={styles.card}>
-          <h2>Yield Catcher in four steps</h2>
-          <p>
-            Leave a claw waiting and come back to see what you caught, or play detective on a bear nobody has caught
-            yet. Every number you offer stays yours.
-          </p>
+        <section id="face-off" className={styles.card}>
+          <h2>A Face-Off in four steps</h2>
           <ol className={styles.steps}>
-            {CATCHER_STEPS.map(([title, text]) => (
+            {STEPS.map(([title, text]) => (
               <li key={title}>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </li>
             ))}
           </ol>
-          <dl className={styles.facts}>
-            {CATCHER_FACTS.map(([term, value]) => (
-              <div key={term}>
-                <dt>{term}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p>
-            Your own cabinet holds the bears you have brought home. Catching and caring earn crystals for a
-            detective&apos;s kit: scales, a magnifying glass, a storm glass, a case notebook and a pocket watch. They
-            help you read a case and show only what is already open to everyone, so none of them changes how a claw
-            catches. When the game reaches mainnet, gadgets can become power-ups and boosters. Every bear you bring home
-            also closes a case file, and an album and ranks keep count.
-          </p>
         </section>
 
         <section id="bears" className={styles.card}>
@@ -338,8 +303,7 @@ export default function DocsPage() {
               <ul>
                 <li>The bear you aimed for</li>
                 <li>Your grip and steady hand</li>
-                <li>Your Face-Off wager</li>
-                <li>How you shared your grip in Blind Claw</li>
+                <li>Your wager</li>
                 <li>How many coins you have</li>
               </ul>
             </div>
@@ -347,7 +311,7 @@ export default function DocsPage() {
               <h3>Everyone sees</h3>
               <ul>
                 <li>Who won</li>
-                <li>Which bear was caught, or who took each one</li>
+                <li>Which bear was caught</li>
               </ul>
             </div>
           </div>
@@ -385,6 +349,106 @@ export default function DocsPage() {
           </p>
         </section>
 
+        <section id="blind-claw" className={styles.card}>
+          <h2>Blind Claw in four steps</h2>
+          <ol className={styles.steps}>
+            {BLIND_STEPS.map(([title, text]) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className={styles.card}>
+          <h2>Who wins a Blind Claw</h2>
+          <ul className={styles.list}>
+            <li>
+              <strong>The stronger grip takes each bear.</strong> With equal grip, the bear stays in the machine.
+            </li>
+            <li>
+              <strong>More bears wins.</strong> The winner gets both entries, less 5% for ClawFi.
+            </li>
+            <li>
+              <strong>The same number each is a draw.</strong> Both entries come back, with no fee.
+            </li>
+            <li>
+              <strong>No dice and no luck.</strong> Only what you and your opponent chose.
+            </li>
+          </ul>
+          <p className={styles.tip}>
+            <strong>A thought before you drop:</strong> three bears are enough to win, but an opponent who guesses which
+            three can beat you. Keep changing your split.
+          </p>
+        </section>
+
+        <section className={styles.card}>
+          <h2>What stays secret</h2>
+          <p>
+            Both splits stay locked while they are compared, using the Zama Protocol. Your grip on each bear is never
+            shown to anyone else, even after the match.
+          </p>
+          <div className={styles.secrets}>
+            <div>
+              <h3>Only you see</h3>
+              <ul>
+                <li>How you shared your grip</li>
+                <li>How many coins you have</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Everyone sees</h3>
+              <ul>
+                <li>Who played, and with which coin</li>
+                <li>Who took each bear</li>
+                <li>Who won</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="yield" className={styles.card}>
+          <h2>Yield Catcher in four steps</h2>
+          <p>
+            Leave a claw waiting and come back to see what you caught, or play detective on a bear nobody has caught
+            yet. Every number you offer stays yours.
+          </p>
+          <ol className={styles.steps}>
+            {CATCHER_STEPS.map(([title, text]) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+          <dl className={styles.facts}>
+            {CATCHER_FACTS.map(([term, value]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            Your own cabinet holds the bears you have brought home. Catching and caring earn crystals for a
+            detective&apos;s kit: scales, a magnifying glass, a storm glass, a case notebook and a pocket watch. They
+            help you read a case and show only what is already open to everyone, so none of them changes how a claw
+            catches. When the game reaches mainnet, gadgets can become power-ups and boosters. Every bear you bring home
+            also closes a case file, and an album and ranks keep count.
+          </p>
+        </section>
+
+        <section id="questions" className={styles.card}>
+          <h2>Questions</h2>
+          {QUESTIONS.map(([question, answer]) => (
+            <details key={question}>
+              <summary>{question}</summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </section>
+
         <section id="coins" className={styles.card}>
           <h2>Free test coins</h2>
           <p>
@@ -403,16 +467,6 @@ export default function DocsPage() {
             accounts, so your bears and coins are safe and follow you to any device. We mean to keep playing just as
             simple as it is now.
           </p>
-        </section>
-
-        <section id="questions" className={styles.card}>
-          <h2>Questions</h2>
-          {QUESTIONS.map(([question, answer]) => (
-            <details key={question}>
-              <summary>{question}</summary>
-              <p>{answer}</p>
-            </details>
-          ))}
         </section>
 
         <footer className={styles.ready}>

@@ -72,12 +72,6 @@
   font-size: clamp(2.6rem, 7vw, 4.2rem);
 }
 
-.hero .lead {
-  max-width: 34rem;
-  margin: 0 auto 20px;
-  font-size: 1.15rem;
-}
-
 .column .eyebrow,
 .column .motto {
   margin: 0 0 4px;
