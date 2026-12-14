@@ -148,7 +148,7 @@ export async function supplyMachine(deps: SupplyDeps): Promise<{ claws: number; 
       { collateral: (offer.collateral * size) / 4n, debt: (offer.debt * size) / 4n },
       SERVER_LOCK_SECONDS,
     );
-    const sealed = await sealMinimum(actor, between(random, 40, 75));
+    const sealed = await sealMinimum(actor, between(random, 10, 95));
     await putIn(actor, positionId, sealed);
     await settleWaiting(actor);
     mine++;

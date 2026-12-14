@@ -55,6 +55,10 @@ export type Room = {
   names: Record<string, string>;
   /** Which claw look the player picked: a rank number. */
   look: number;
+  /** Bear number to the loan the player paid off, so its gain can be shown when it comes home. */
+  repaid: Record<string, string>;
+  /** The player has seen how to play. */
+  helped: boolean;
 };
 
 export const emptyRoom = (): Room => ({
@@ -65,6 +69,8 @@ export const emptyRoom = (): Room => ({
   placed: {},
   names: {},
   look: 0,
+  repaid: {},
+  helped: false,
 });
 
 const stageOf = (bear: CaughtView): Stage | null =>
@@ -139,6 +145,11 @@ export function rename(room: Room, bear: bigint, name: string): Room {
   else delete names[String(bear)];
   return { ...room, names };
 }
+
+export const repaid = (room: Room, bear: bigint, loan: bigint): Room => ({
+  ...room,
+  repaid: { ...room.repaid, [String(bear)]: String(loan) },
+});
 
 const key = (owner: string) => `clawfi.yield.room.${owner.toLowerCase()}`;
 

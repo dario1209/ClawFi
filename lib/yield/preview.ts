@@ -351,8 +351,7 @@ export function createPreviewYield(options: PreviewOptions = {}): YieldSource {
     async collect(bearId) {
       const bear = caughtBear(bearId);
       if (heldState(bear) !== "ready") throw new YieldError("The funds are still locked.");
-      bear.collected = true;
-      money += bear.collateral;
+      bear.collected = true; // it brings the locked asset, not claw money
     },
 
     async topUp() {

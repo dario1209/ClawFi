@@ -7,10 +7,11 @@ import { getGuestState, getServerGuestState, subscribeGuest } from "@/lib/guest/
 import { browserStore, memoryStore, type KeyValueStore } from "@/lib/guest/storage";
 import { browserYield, catcherConfigured } from "@/lib/yield/browser";
 import { createPreviewYield } from "@/lib/yield/preview";
-import { buy, emptyRoom, loadRoom, place, rename, reward, saveRoom, KEEPSAKES, type Room } from "@/lib/yield/room";
+import { buy, emptyRoom, loadRoom, place, rename, repaid, reward, saveRoom, KEEPSAKES, type Room } from "@/lib/yield/room";
 import {
   COLOR_NAMES,
   YieldError,
+  type CaughtView,
   type ClawRecord,
   type Outcome,
   type Progress,
@@ -24,6 +25,7 @@ import { Crystal } from "./art";
 import { Cabinet } from "./Cabinet";
 import { CaseFile } from "./CaseFile";
 import { amount } from "./format";
+import { HowToPlay } from "./HowToPlay";
 import { Replay } from "./Replay";
 import { Scene } from "./Scene";
 import { ClawCard, Sell, SetClaw, Sheet } from "./Sheets";
@@ -88,6 +90,36 @@ function DockButton({
   );
 }
 
+/** What a collected bear brought, and how that compares with what it cost. */
+function Homecoming({ bear, loan, onClose }: { bear: CaughtView; loan?: string; onClose: () => void }) {
+  // The loan is only known when it was paid off in this browser, and a gain without it would be wrong.
+  const gain = loan === undefined || bear.paid === 0n ? null : bear.collateral - bear.paid - BigInt(loan);
+  return (
+    <div className={styles.form}>
+      <p>
+        <strong>You collected {amount(bear.collateral)}.</strong> It is in your wallet as the asset that was locked, so
+        your claw money does not change.
+      </p>
+      {gain !== null && (
+        <dl className={styles.sums}>
+          <dt>Collected</dt>
+          <dd>{amount(bear.collateral)}</dd>
+          <dt>You paid for the bear</dt>
+          <dd>{amount(bear.paid)}</dd>
+          <dt>Loan you paid off</dt>
+          <dd>{amount(BigInt(loan!))}</dd>
+          <dt>{gain < 0n ? "Your loss" : "Your gain"}</dt>
+          <dd>{amount(gain < 0n ? -gain : gain)}</dd>
+        </dl>
+      )}
+      <p className={styles.fine}>Claw and clue fees are not counted.</p>
+      <button type="button" className={styles.primary} onClick={onClose}>
+        Back to my cabinet
+      </button>
+    </div>
+  );
+}
+
 function words(outcome: Outcome): string {
   const bear = `the ${COLOR_NAMES[outcome.color]} bear`;
   return outcome.kind === "sold"
@@ -107,6 +139,8 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; good: boolean } | null>(null);
   const [visits, setVisits] = useState<Visit[]>([]);
+  /** A bear just collected, shown with what it brought. */
+  const [home, setHome] = useState<CaughtView | null>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
   const loading = useRef(false);
   const working = useRef(false);
@@ -303,6 +337,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           ) : (
             <section className={styles.closed}>
               <h2>This case has closed</h2>
+              <p>If your claw caught the bear, it is waiting in My cabinet.</p>
               <button type="button" className={styles.primary} onClick={() => setCaseId(null)}>
                 Back to the machine
               </button>
@@ -322,22 +357,8 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
             onEmpty={() => setOpen({ kind: "sell" })}
           />
           <details className={styles.how}>
-            <summary>How it works</summary>
-            <p>
-              <strong>A claw</strong> is a standing offer to buy: the most risk you accept, a secret percentage of a
-              position&apos;s worth, and money locked with it. Claws cost more when a great many are hung in one day, to
-              keep cheaters out.
-            </p>
-            <p>
-              <strong>A bear</strong> is one position someone wants to sell, at no less than a secret percentage. A new
-              bear is compared with every waiting claw, and the highest percentage that is enough catches it. You pay your
-              own percentage.
-            </p>
-            <p>
-              <strong>A case</strong> opens when no waiting claw takes a bear. For ten minutes you can investigate, open
-              doors in the Mind Palace and send one sealed claw. When it closes, the highest that is enough wins. If none
-              is, the bear goes home. Nobody ever sees what a losing claw offered.
-            </p>
+            <summary>How to play</summary>
+            <HowToPlay />
           </details>
         </>
       )}
@@ -350,13 +371,16 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           onPatch={(b) =>
             void act(
               () => source.patch(b.id),
-              () => say("All patched up. Let it rest."),
+              () => {
+                keep((r) => repaid(r, b.id, b.debt));
+                say("All patched up. Let it rest.");
+              },
             )
           }
           onCollect={(b) =>
             void act(
               () => source.collect(b.id),
-              () => say("Home safe."),
+              () => setHome(b),
             )
           }
           onBuy={(id) => keep((r) => buy(r, id))}
@@ -447,7 +471,22 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           />
         </Sheet>
       )}
-      {visit && !open && !busy && (
+      {!room.helped && !open && !busy && (
+        <Sheet title="How to play" onClose={() => keep((r) => ({ ...r, helped: true }))}>
+          <div className={styles.form}>
+            <HowToPlay />
+            <button type="button" className={styles.primary} onClick={() => keep((r) => ({ ...r, helped: true }))}>
+              Start playing
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {home && !open && !busy && (
+        <Sheet title="Home safe" onClose={() => setHome(null)}>
+          <Homecoming bear={home} loan={room.repaid[String(home.id)]} onClose={() => setHome(null)} />
+        </Sheet>
+      )}
+      {room.helped && visit && !home && !open && !busy && (
         <Sheet
           key={visit.id.toString()}
           title={visit.sealed ? "Case closed" : "While you were away"}

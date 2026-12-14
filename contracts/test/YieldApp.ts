@@ -62,7 +62,7 @@ describe("the Yield Catcher app against the contracts", function () {
     };
     const readBalance = async (handle: string) =>
       (await readPrivate(relayer, sponsor.wallet, parts.money, [handle]))[0];
-    // Always the highest of everything: claws at 90% accepting any risk, the riskiest bears with a 75% minimum.
+    // Always the highest of everything: claws at 90% accepting any risk, the riskiest bears with a 95% minimum.
     const supply = () => supplyMachine({ actor, readBalance, random: () => 0.999 });
     expect(await supply()).to.deep.eq({ claws: 4, bears: 2 });
     expect(await supply()).to.deep.eq({ claws: 0, bears: 1 });
@@ -113,14 +113,14 @@ describe("the Yield Catcher app against the contracts", function () {
     await expect(live.enterCase(bear.id, 90, 500n * USDC, progress)).to.be.rejectedWith("that much claw money");
     await live.topUp();
     expect(await live.openDrawer(bear.id, 0, progress)).to.eq(false);
-    expect(await live.openDrawer(bear.id, 2, progress)).to.eq(true); // 75 is in the third drawer
-    expect(await live.openDrawer(bear.id, 2, progress)).to.eq(true); // opening it again costs nothing
-    const paid = priceOf(bear.worth, 90);
-    await live.enterCase(bear.id, 90, paid, progress);
+    expect(await live.openDrawer(bear.id, 3, progress)).to.eq(true); // 95 is in the last drawer
+    expect(await live.openDrawer(bear.id, 3, progress)).to.eq(true); // opening it again costs nothing
+    const paid = priceOf(bear.worth, 95);
+    await live.enterCase(bear.id, 95, paid, progress);
     seen = await live.load();
     const file = seen.bears.find((found) => found?.id === bear.id)!.case!;
-    expect(file.drawers).to.deep.eq([false, null, true, null]);
-    expect(file.myClaw).to.deep.eq({ percent: 90, locked: paid });
+    expect(file.drawers).to.deep.eq([false, null, null, true]);
+    expect(file.myClaw).to.deep.eq({ percent: 95, locked: paid });
     expect([file.claws, seen.money]).to.deep.eq([1, 1_000n * USDC - paid]);
 
     // ── The case closes: the player's claw wins, and the bears nobody reached go home ──
@@ -174,7 +174,7 @@ describe("the Yield Catcher app against the contracts", function () {
     expect(await live.visits()).to.deep.eq([]);
     expect(seen.album).to.have.length(2);
     expect(await live.record()).to.deep.eq([
-      { percent: 90, caught: true },
+      { percent: 95, caught: true },
       { percent: 100, caught: true },
     ]);
 

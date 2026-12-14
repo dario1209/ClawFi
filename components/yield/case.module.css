@@ -57,6 +57,20 @@
   justify-self: end;
 }
 
+/* Time is up and the result is on its way. */
+.verdict {
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 8px 18px;
+  background: #fbf1de;
+  border: 2px solid #e5636b;
+  border-radius: 999px;
+  color: #342a47;
+  font-weight: 800;
+  text-align: center;
+}
+
 .waiting {
   display: grid;
   justify-items: center;
@@ -239,11 +253,11 @@
 }
 
 .percent input {
-  width: 3.2ch;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-bottom: 2px solid #c79e6a;
+  width: 3.6ch;
+  padding: 0 0.3ch;
+  background: #fff;
+  border: 2px solid #c79e6a;
+  border-radius: 12px;
   color: inherit;
   font: inherit;
   text-align: center;
@@ -282,6 +296,11 @@
 .door {
   background: linear-gradient(120deg, #c3b5d9, #f6cfd0);
   color: #342a47;
+}
+
+/* On the palace's own pale sky the button needs an edge. */
+.palace .door {
+  border-color: #c79e6a;
 }
 
 .warn {
