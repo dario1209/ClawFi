@@ -3,8 +3,9 @@ import { HardhatRuntimeEnvironment } from "hardhat/types";
 
 // Yield Catcher, deployed on its own so the live machines are left as they are: `--tags Yield`.
 const CLAW_FEE = 1_000_000; // 1 USDC, in the public token
-const CLAW_SLOTS = 10;
+const BATCH_SIZE = 10;
 const REVEAL_TIMEOUT = 30 * 60;
+const CASE_DURATION = 10 * 60;
 
 // The Zama Protocol's mock confidential USDC on the test network, the one the faucet hands out. The public token it
 // wraps, which anyone may mint, pays the claw fee and the debt on test loans.
@@ -34,11 +35,11 @@ const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const asset = await deploy("MockYieldAsset", { from: deployer, log: true });
   const loans = await deploy("TestLoan", { from: deployer, log: true, args: [asset.address, dollars] });
   const adapter = await deploy("TestLoanAdapter", { from: deployer, log: true, args: [loans.address] });
-  // ClawFi's share of each sale and the claw fees go to the deployer on the test network.
+  // ClawFi's share of each sale and all fees go to the deployer on the test network.
   const catcher = await deploy("YieldCatcher", {
     from: deployer,
     log: true,
-    args: [money, dollars, deployer, CLAW_FEE, CLAW_SLOTS, REVEAL_TIMEOUT],
+    args: [money, dollars, deployer, CLAW_FEE, BATCH_SIZE, REVEAL_TIMEOUT, CASE_DURATION],
   });
   if ((await read("YieldCatcher", "positionTypes")).length === 0) {
     await execute("YieldCatcher", { from: deployer, log: true }, "addPositionType", adapter.address);

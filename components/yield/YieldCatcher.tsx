@@ -11,9 +11,7 @@ import { buy, emptyRoom, loadRoom, place, rename, reward, saveRoom, KEEPSAKES, t
 import {
   COLOR_NAMES,
   YieldError,
-  type BearView,
   type ClawRecord,
-  type ClawView,
   type Outcome,
   type Progress,
   type Snapshot,
@@ -24,11 +22,11 @@ import {
 import { Album } from "./Album";
 import { Crystal } from "./art";
 import { Cabinet } from "./Cabinet";
+import { CaseFile } from "./CaseFile";
 import { amount } from "./format";
-import { Lunge, measure, type Grab } from "./Lunge";
 import { Replay } from "./Replay";
 import { Scene } from "./Scene";
-import { BearCard, ClawCard, Sell, SetClaw, Sheet } from "./Sheets";
+import { ClawCard, Sell, SetClaw, Sheet } from "./Sheets";
 import styles from "./yield.module.css";
 
 const STEPS: Record<Step, string> = {
@@ -36,9 +34,10 @@ const STEPS: Record<Step, string> = {
   sealing: "Sealing your secret numbers…",
   sending: "Sending it to the machine…",
   checking: "The claws are looking…",
+  reading: "Listening for the answer…",
 };
 type Tab = "machine" | "cabinet" | "album";
-type Open = { kind: "claw" } | { kind: "sell" } | { kind: "bear"; id: bigint } | { kind: "view"; id: bigint } | null;
+type Open = { kind: "claw" } | { kind: "sell" } | { kind: "view"; id: bigint } | null;
 
 const noSubscription = () => () => {};
 const asksForPreview = () => new URLSearchParams(window.location.search).has("preview");
@@ -91,16 +90,9 @@ function DockButton({
 
 function words(outcome: Outcome): string {
   const bear = `the ${COLOR_NAMES[outcome.color]} bear`;
-  switch (outcome.kind) {
-    case "caught":
-      return `You caught ${bear} for ${amount(outcome.paid)}. It is in your cabinet and needs patching.`;
-    case "missed":
-      return `Your claw came up empty. ${bear[0].toUpperCase()}${bear.slice(1)} stays in the machine.`;
-    case "sold":
-      return `Sold! ${bear[0].toUpperCase()}${bear.slice(1)} found a home and you got ${amount(outcome.received)}.`;
-    case "waiting":
-      return `No claw took ${bear} yet. It is waiting in the machine.`;
-  }
+  return outcome.kind === "sold"
+    ? `Sold! T${bear.slice(1)} found a home and you got ${amount(outcome.received)}.`
+    : `No waiting claw took ${bear}. Its case is open.`;
 }
 
 function Game({ source, store, owner }: { source: YieldSource; store: KeyValueStore; owner: string }) {
@@ -110,16 +102,14 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
   const [room, setRoom] = useState<Room>(emptyRoom);
   const [tab, setTab] = useState<Tab>("machine");
   const [open, setOpen] = useState<Open>(null);
+  /** The bear whose case is on screen. */
+  const [caseId, setCaseId] = useState<bigint | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; good: boolean } | null>(null);
   const [visits, setVisits] = useState<Visit[]>([]);
-  const [grab, setGrab] = useState<Grab | null>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
-  const stage = useRef<HTMLDivElement>(null);
   const loading = useRef(false);
   const working = useRef(false);
-  const grabbing = useRef(false);
-  const afterGrab = useRef<(() => void) | null>(null);
 
   // A message is shown long enough to read, then leaves.
   useEffect(() => {
@@ -147,8 +137,6 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       setSnapshot(next);
       // Rewards are worked out from the saved room, so showing them twice gives nothing twice.
       const result = reward(loadRoom(store, owner), next.caught, next.sold);
-      // Held back while the claw is still on its way, so the reward does not give the catch away.
-      if (grabbing.current) return;
       if (result.gained > 0) {
         saveRoom(store, owner, result.room);
         const keepsake = result.kept.map((k) => ` and a ${KEEPSAKES[k.kind].toLowerCase()}`).join("");
@@ -182,7 +170,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
   }, [refresh, preview]);
 
   // The record is opened only when the album is, and again when a claw of the player's has gone.
-  const hanging = snapshot?.slots.filter((claw) => claw?.mine).length ?? 0;
+  const hanging = snapshot?.rail.filter((claw) => claw.mine).length ?? 0;
   const caughtCount = snapshot?.album.length ?? 0;
   useEffect(() => {
     if (tab !== "album") return;
@@ -201,7 +189,6 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
       after?.(result);
     } catch (error) {
       console.warn(error);
-      grabbing.current = false;
       setNotice({
         text: error instanceof YieldError ? error.message : "That did not go through. Please try again in a moment.",
         good: false,
@@ -215,27 +202,6 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
 
   const say = (text: string) => setNotice({ text, good: true });
 
-  const tryBear = (bear: BearView, claw: ClawView) => {
-    const path = measure(stage.current, claw.id, bear.color);
-    grabbing.current = Boolean(path);
-    void act(
-      (progress) => source.tryBear(bear.id, claw.id, progress),
-      (outcome) => {
-        if (!path) return say(words(outcome));
-        afterGrab.current = () => say(words(outcome));
-        setGrab({ claw: claw.id, color: bear.color, caught: outcome.kind === "caught", path });
-      },
-    );
-  };
-
-  const endGrab = useCallback(() => {
-    grabbing.current = false;
-    setGrab(null);
-    afterGrab.current?.();
-    afterGrab.current = null;
-    void refresh();
-  }, [refresh]);
-
   if (!snapshot) {
     return (
       <section className="play__card" aria-live="polite">
@@ -247,9 +213,12 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
     );
   }
 
-  const mine = snapshot.slots.filter((claw): claw is ClawView => Boolean(claw?.mine));
-  const bear = open?.kind === "bear" ? snapshot.bears.find((b) => b?.id === open.id) : null;
-  const claw = open?.kind === "view" ? snapshot.slots.find((c) => c?.id === open.id) : null;
+  const onCase = caseId === null ? null : snapshot.bears.find((b) => b?.id === caseId);
+  const claw = open?.kind === "view" ? snapshot.rail.find((c) => c.id === open.id) : null;
+  const show = (next: Tab) => {
+    setCaseId(null);
+    setTab(next);
+  };
   const hurt = snapshot.caught.filter((b) => b.state === "hurt" || b.state === "ready").length;
   const full = snapshot.bears.every(Boolean);
   const topUp = () =>
@@ -284,39 +253,90 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
         {busy ?? notice?.text}
       </p>
 
-      {tab === "machine" && (
+      {snapshot.refunds.length > 0 && (
+        <p className={styles.refund}>
+          A claw of yours did not catch and still holds your money.{" "}
+          <button
+            type="button"
+            className={styles.link}
+            disabled={Boolean(busy)}
+            onClick={() =>
+              void act(
+                () => source.reclaim(),
+                () => say("Your money is back."),
+              )
+            }
+          >
+            Take it back
+          </button>
+        </p>
+      )}
+
+      {tab === "machine" && caseId !== null && (
         <>
-          <div className={styles.machine}>
-            <Scene
-              snapshot={snapshot}
-              room={room}
+          {onCase ? (
+            <CaseFile
+              key={caseId.toString()}
+              bear={onCase}
+              name={room.names[String(caseId)] ?? ""}
               now={now}
-              away={grab}
-              stage={stage}
-              onClaw={(c) => setOpen({ kind: "view", id: c.id })}
-              onFree={() => setOpen({ kind: "claw" })}
-              onBear={(b) => setOpen({ kind: "bear", id: b.id })}
-              onEmpty={() => setOpen({ kind: "sell" })}
+              money={snapshot.money}
+              look={room.look}
+              caught={snapshot.album.length}
+              busy={Boolean(busy)}
+              onBack={() => setCaseId(null)}
+              onName={(name) => keep((r) => rename(r, caseId, name))}
+              onDrawer={(drawer) =>
+                void act(
+                  (progress) => source.openDrawer(caseId, drawer, progress),
+                  (inside) => say(inside ? "The number is in there." : "Not in there."),
+                )
+              }
+              onEnter={(percent, locked) =>
+                void act(
+                  (progress) => source.enterCase(caseId, percent, locked, progress),
+                  () => say("Your sealed claw is in."),
+                )
+              }
+              onTopUp={topUp}
             />
-            {grab && (
-              <div className={styles.overlay}>
-                <Lunge grab={grab} look={room.look} onDone={endGrab} />
-              </div>
-            )}
-          </div>
+          ) : (
+            <section className={styles.closed}>
+              <h2>This case has closed</h2>
+              <button type="button" className={styles.primary} onClick={() => setCaseId(null)}>
+                Back to the machine
+              </button>
+            </section>
+          )}
+        </>
+      )}
+      {tab === "machine" && caseId === null && (
+        <>
+          <Scene
+            snapshot={snapshot}
+            room={room}
+            now={now}
+            onClaw={(c) => setOpen({ kind: "view", id: c.id })}
+            onFree={() => setOpen({ kind: "claw" })}
+            onBear={(b) => setCaseId(b.id)}
+            onEmpty={() => setOpen({ kind: "sell" })}
+          />
           <details className={styles.how}>
             <summary>How it works</summary>
             <p>
-              <strong>A claw</strong> is a standing offer to buy: the most risk you accept, and a secret percentage of a
-              position&apos;s worth.
+              <strong>A claw</strong> is a standing offer to buy: the most risk you accept, a secret percentage of a
+              position&apos;s worth, and money locked with it. Claws cost more when a great many are hung in one day, to
+              keep cheaters out.
             </p>
             <p>
-              <strong>A bear</strong> is one position someone wants to sell. A new bear is checked against every claw at
-              once, and the highest percentage that is enough catches it. You pay your own percentage.
+              <strong>A bear</strong> is one position someone wants to sell, at no less than a secret percentage. A new
+              bear is compared with every waiting claw, and the highest percentage that is enough catches it. You pay your
+              own percentage.
             </p>
             <p>
-              A bear nobody catches waits here. A claw set later gets one try on it. Nobody ever sees what a losing claw
-              offered.
+              <strong>A case</strong> opens when no waiting claw takes a bear. For ten minutes you can investigate, open
+              doors in the Mind Palace and send one sealed claw. When it closes, the highest that is enough wins. If none
+              is, the bear goes home. Nobody ever sees what a losing claw offered.
             </p>
           </details>
         </>
@@ -342,7 +362,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           onBuy={(id) => keep((r) => buy(r, id))}
           onPlace={(spot, id) => keep((r) => place(r, spot, id))}
           onName={(id, name) => keep((r) => rename(r, id, name))}
-          onMachine={() => setTab("machine")}
+          onMachine={() => show("machine")}
         />
       )}
       {tab === "album" && (
@@ -354,7 +374,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           label="Machine"
           icon={ART.showpiece + "/wager-base.webp"}
           current={tab === "machine"}
-          onClick={() => setTab("machine")}
+          onClick={() => show("machine")}
         />
         <DockButton
           label="Set a claw"
@@ -373,13 +393,13 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           icon={ART.showpiece + "/wager-bow.webp"}
           current={tab === "cabinet"}
           badge={hurt}
-          onClick={() => setTab("cabinet")}
+          onClick={() => show("cabinet")}
         />
         <DockButton
           label="Album"
           icon={ART.cabinet.crystal}
           current={tab === "album"}
-          onClick={() => setTab("album")}
+          onClick={() => show("album")}
         />
       </nav>
 
@@ -387,6 +407,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
         <Sheet title="Set your claw" onClose={() => setOpen(null)}>
           <SetClaw
             money={snapshot.money}
+            fee={snapshot.nextClawFee}
             look={room.look}
             onTopUp={topUp}
             onSet={(risk, percent, locked) =>
@@ -426,40 +447,22 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           />
         </Sheet>
       )}
-      {bear && (
+      {visit && !open && !busy && (
         <Sheet
-          title={room.names[String(bear.id)] ?? `The ${COLOR_NAMES[bear.color]} bear`}
-          onClose={() => setOpen(null)}
+          key={visit.id.toString()}
+          title={visit.sealed ? "Case closed" : "While you were away"}
+          onClose={() => setVisits((v) => v.slice(1))}
         >
-          <BearCard
-            bear={bear}
-            claws={mine}
-            name={room.names[String(bear.id)] ?? ""}
-            now={now}
-            onName={(name) => keep((r) => rename(r, bear.id, name))}
-            onTry={tryBear}
-            onWithdraw={(b) =>
-              void act(
-                () => source.withdrawBear(b.id),
-                () => say("Your bear is back with you."),
-              )
-            }
-            onSetClaw={() => setOpen({ kind: "claw" })}
-          />
-        </Sheet>
-      )}
-
-      {visit && !open && !busy && !grab && (
-        <Sheet key={visit.id.toString()} title="While you were away" onClose={() => setVisits((v) => v.slice(1))}>
           <div className={styles.form}>
-            <Replay color={visit.color} lunged={visit.lunged} caught={visit.caught} look={room.look} />
+            <Replay color={visit.color} caught={visit.caught} look={room.look} />
             <p>
-              A {COLOR_NAMES[visit.color]} bear worth {amount(visit.worth)} came by.{" "}
+              {visit.sealed ? "The" : "A"} {COLOR_NAMES[visit.color]} bear worth {amount(visit.worth)}
+              {visit.sealed ? " has been decided. " : " came by. "}
               {visit.caught
                 ? "Your claw caught it!"
-                : visit.lunged
-                  ? "Your claw went for it and came up empty."
-                  : "Your claws stayed where they were."}
+                : visit.sealed
+                  ? "Your sealed claw did not take it, and its money comes back to you."
+                  : "Your claw went for it and came up empty."}
             </p>
             <button type="button" className={styles.primary} onClick={() => setVisits((v) => v.slice(1))}>
               {visits.length > 1 ? "Next" : "Back to the machine"}

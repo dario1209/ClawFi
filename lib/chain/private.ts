@@ -53,7 +53,9 @@ export async function readPrivateValues(
     1,
   );
   return wanted.map(({ handle }) => {
-    const value = values[handle];
+    const found = values[handle];
+    // A private yes or no reads as 1 or 0.
+    const value = typeof found === "boolean" ? BigInt(found) : found;
     if (typeof value !== "bigint") throw new Error("A private value could not be read");
     return value;
   });

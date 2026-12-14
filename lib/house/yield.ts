@@ -1,22 +1,23 @@
 /**
- * The server's part in Yield Catcher: it completes sales, and on the test network it supplies bears and claws so a
- * player on their own has someone to trade with. Its claws never catch its own bears, so those wait for players.
+ * The server's part in Yield Catcher: it completes sales and closes cases, and on the test network it supplies bears and
+ * claws so a player on their own has someone to trade with. Its claws never catch its own bears, so those open cases
+ * for players.
  *
- * Every step costs test currency, so it only does what is missing, and only brings in a new bear when a player's
- * claw is waiting for one.
+ * Every step costs test currency, so it only does what is missing.
  */
-import { ZeroHash, type ContractTransactionResponse } from "ethers";
+import { ZeroHash } from "ethers";
 import { send } from "../match/arena";
 import {
   allowMachine,
-  completeComparison,
   contracts,
+  finishBear,
   hangClaw,
   mintMoney,
   openPosition,
   putIn,
   sealClaw,
   sealMinimum,
+  STATUS,
   type Actor,
 } from "../yield/actions";
 import { OFFERS, UNIT, type Risk } from "../yield/types";
@@ -32,72 +33,85 @@ export type SupplyDeps = {
   targets?: SupplyTargets;
 };
 
-/** Leaves two colors and six slots for players. */
+/** Leaves two colors for players. */
 const TARGETS: SupplyTargets = { bears: 3, claws: 4 };
-/** A player's claw waiting this long with nothing new arriving gets a fresh bear. */
-const FRESH_AFTER_SECONDS = 10 * 60;
 const SERVER_LOCK_SECONDS = 30 * 60;
 /** Claw money is topped up to this when it runs under a quarter of it. */
 const RESERVE = 20_000n * UNIT;
+/** Public money for fees is topped up when it runs under this. */
+const FEE_FLOAT = 100n * UNIT;
+/** How far back the server looks for its own claws that have run out. */
+const OWN_CLAWS = 24;
 
 const between = (random: () => number, low: number, high: number) => Math.floor(low + random() * (high - low + 1));
 
-/** Completes the comparison that is waiting, or cancels it when its result is long overdue. */
+/**
+ * Takes every bear's comparison as far as it can go: batches left to compare, results to complete and cases whose time
+ * is up. When a case ends, the claws that did not win get their money back.
+ */
 export async function settleWaiting(actor: Actor): Promise<void> {
   const { catcher } = contracts(actor.parts, actor.signer);
-  const matchId = (await catcher.pendingMatch()) as bigint;
-  if (matchId === 0n) return;
-  try {
-    await completeComparison(catcher, actor.signer, await actor.relayer(), matchId);
-  } catch (error) {
-    const [{ deadline }, block] = await Promise.all([
-      catcher.comparisonOf(matchId),
-      actor.signer.provider!.getBlock("latest"),
-    ]);
-    if (block!.timestamp < Number(deadline)) throw error;
-    await send(actor.signer, () => catcher.cancelComparison(matchId) as Promise<ContractTransactionResponse>);
+  const [colorIds, block] = await Promise.all([
+    catcher.waitingBears() as Promise<bigint[]>,
+    actor.signer.provider!.getBlock("latest"),
+  ]);
+  let failed: unknown;
+  for (const id of [...colorIds].filter((id) => id !== 0n)) {
+    try {
+      const bear = await catcher.bearOf(id);
+      const status = Number(bear.status);
+      const due = status === STATUS.open && block!.timestamp >= Number(bear.closesAt);
+      if (status !== STATUS.arriving && status !== STATUS.closing && !due) continue;
+      await finishBear(catcher, actor.signer, await actor.relayer(), id);
+      await returnCase(actor, id);
+    } catch (error) {
+      failed = error; // one bear's trouble does not hold up the others
+    }
+  }
+  if (failed) throw failed;
+}
+
+/** Sends back the money of a finished case's claws. Anyone may, and it only ever goes to each claw's owner. */
+async function returnCase(actor: Actor, bearId: bigint): Promise<void> {
+  const { catcher } = contracts(actor.parts, actor.signer);
+  const status = Number((await catcher.bearOf(bearId)).status);
+  if (status !== STATUS.sold && status !== STATUS.left) return;
+  for (const id of (await catcher.caseClaws(bearId)) as bigint[]) {
+    if ((await catcher.clawOf(id)).held) await send(actor.signer, () => catcher.withdrawClaw(id));
   }
 }
 
 async function look(actor: Actor) {
   const c = contracts(actor.parts, actor.signer);
-  const [slotIds, colorIds, block] = await Promise.all([
-    c.catcher.slots() as Promise<bigint[]>,
+  const [waitingIds, colorIds, ownIds, block] = await Promise.all([
+    c.catcher.waitingClaws() as Promise<bigint[]>,
     c.catcher.waitingBears() as Promise<bigint[]>,
+    c.catcher.clawsOf(actor.address) as Promise<bigint[]>,
     actor.signer.provider!.getBlock("latest"),
   ]);
-  const now = block!.timestamp;
-  const mine = (owner: string) => owner.toLowerCase() === actor.address.toLowerCase();
-  const claws = await Promise.all(
-    [...slotIds]
-      .filter((id) => id !== 0n)
-      .map(async (id) => {
-        const claw = await c.catcher.clawOf(id);
-        const expiresAt = Number(claw.expiresAt);
-        return { id, mine: mine(claw.owner), expired: now >= expiresAt, setAt: expiresAt - 24 * 60 * 60 };
-      }),
+  const own = await Promise.all(
+    [...ownIds].slice(-OWN_CLAWS).map(async (id) => ({ id, claw: await c.catcher.clawOf(id) })),
   );
   const bears = await Promise.all(
     [...colorIds]
       .filter((id) => id !== 0n)
-      .map(async (id) => {
-        const bear = await c.catcher.bearOf(id);
-        const { worth, roomBps } = await c.adapter.assess(bear.positionId);
-        return {
-          id,
-          mine: mine(bear.depositor),
-          arrivedAt: Number(bear.arrivedAt),
-          sellable: (roomBps as bigint) >= 1_000n && (worth as bigint) >= UNIT,
-        };
-      }),
+      .map(async (id) => (await c.catcher.bearOf(id)).depositor as string),
   );
-  return { c, now, claws, bears, freeSlots: slotIds.length - claws.length };
+  const waiting = new Set([...waitingIds].map(String));
+  return {
+    c,
+    /** The server's claws still waiting. */
+    hung: own.filter(({ id }) => waiting.has(String(id))).length,
+    /** The server's claws that ran out and still hold its money. */
+    spent: own.filter(
+      ({ claw }) => claw.held && claw.bearId === 0n && block!.timestamp >= Number(claw.expiresAt),
+    ),
+    bears: bears.length,
+    mine: bears.filter((depositor) => depositor.toLowerCase() === actor.address.toLowerCase()).length,
+  };
 }
 
-/**
- * Clears what has run out and tops the machine back up. Returns how many claws and bears it added, at most two
- * bears a time so one run stays short.
- */
+/** Finishes what is waiting and tops the machine back up. Returns how many claws and bears it added. */
 export async function supplyMachine(deps: SupplyDeps): Promise<{ claws: number; bears: number }> {
   const { actor } = deps;
   const random = deps.random ?? Math.random;
@@ -107,54 +121,38 @@ export async function supplyMachine(deps: SupplyDeps): Promise<{ claws: number; 
   await allowMachine(actor);
   await settleWaiting(actor);
   const found = await look(actor);
-  const { c, now } = found;
+  const { c } = found;
 
-  // Expired claws are cleared, which returns their money to whoever hung them.
-  for (const claw of found.claws.filter((claw) => claw.expired)) {
-    await send(actor.signer, () => c.catcher.withdrawClaw(claw.id));
-  }
-
-  const leaving = found.bears.filter((bear) => !bear.sellable);
-  // One of the server's own bears makes way when a player's claw has waited with nothing new to try for.
-  const newest = Math.max(0, ...found.bears.map((bear) => bear.arrivedAt));
-  const waitedOn = found.claws.some((claw) => !claw.mine && !claw.expired && claw.setAt > newest);
-  const oldest = found.bears.filter((bear) => bear.mine && bear.sellable).sort((a, b) => a.arrivedAt - b.arrivedAt)[0];
-  if (oldest && waitedOn && now - newest >= FRESH_AFTER_SECONDS) leaving.push(oldest);
-  for (const bear of leaving) {
-    await send(actor.signer, () => c.catcher.withdrawBear(bear.id));
-  }
-
-  const staying = found.bears.filter((bear) => !leaving.includes(bear));
-  let waiting = staying.filter((bear) => bear.mine).length;
-  let colorsFree = 5 - staying.length;
-  let slotsFree = found.freeSlots + found.claws.filter((claw) => claw.expired).length;
-  let hung = found.claws.filter((claw) => claw.mine && !claw.expired).length;
+  for (const { id } of found.spent) await send(actor.signer, () => c.catcher.withdrawClaw(id));
 
   // Claws first, so a bear that arrives has them to be compared with.
-  while (hung < targets.claws && slotsFree > 0) {
+  for (let hung = found.hung; hung < targets.claws; hung++) {
+    const fee = (await c.catcher.nextClawFee()) as bigint;
+    // A rail crowded enough to raise the price has claws enough.
+    if (fee > actor.parts.clawFee) break;
     const locked = BigInt(between(random, 4, 20)) * 100n * UNIT;
     await ensureMoney(deps, locked);
     const sealed = await sealClaw(actor, between(random, 55, 90), locked);
-    await hangClaw(actor, between(random, 1, 3) as Risk, sealed);
-    hung++;
-    slotsFree--;
+    await hangClaw(actor, between(random, 1, 3) as Risk, sealed, fee);
     added.claws++;
   }
 
-  while (waiting < targets.bears && colorsFree > 0 && added.bears < 2) {
+  let { mine, bears } = found;
+  while (mine < targets.bears && bears < 5 && added.bears < 2) {
     const offer = OFFERS[between(random, 0, OFFERS.length - 1)];
     // Sizes from half to double, so the bears are not all alike.
     const size = BigInt(between(random, 2, 8));
+    await ensureMoney(deps, 0n);
     const positionId = await openPosition(
       actor,
       { collateral: (offer.collateral * size) / 4n, debt: (offer.debt * size) / 4n },
       SERVER_LOCK_SECONDS,
     );
     const sealed = await sealMinimum(actor, between(random, 40, 75));
-    const { matchId } = await putIn(actor, positionId, sealed);
-    if (matchId !== 0n) await settleWaiting(actor);
-    waiting++;
-    colorsFree--;
+    await putIn(actor, positionId, sealed);
+    await settleWaiting(actor);
+    mine++;
+    bears++;
     added.bears++;
   }
   return added;
@@ -169,7 +167,7 @@ async function ensureMoney(deps: SupplyDeps, locked: bigint) {
     c.dollars.balanceOf(actor.address) as Promise<bigint>,
   ]);
   const held = handle === ZeroHash ? 0n : await deps.readBalance(handle);
-  const short = held < locked || held < RESERVE / 4n;
+  const short = locked > 0n && (held < locked || held < RESERVE / 4n);
   if (short) await mintMoney(actor, RESERVE, RESERVE);
-  else if (dollars < actor.parts.clawFee) await mintMoney(actor, 0n, RESERVE);
+  else if (dollars < FEE_FLOAT) await mintMoney(actor, 0n, RESERVE);
 }

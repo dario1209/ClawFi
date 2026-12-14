@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createPreviewYield } from "./preview";
-import { priceOf, UNIT } from "./types";
+import { createPreviewYield, PREVIEW_CASE_MS } from "./preview";
+import { curveFee, priceOf, UNIT } from "./types";
 
 const quiet = () => undefined;
 
@@ -11,22 +11,40 @@ function preview() {
   return { source, pass: (ms: number) => (time += ms) };
 }
 
+/** The first bear with a case open. */
+const firstCase = async (source: ReturnType<typeof preview>["source"]) =>
+  (await source.load()).bears.find((bear) => bear?.case)!;
+
 describe("the preview machine", () => {
-  it("starts with rivals whose offers stay hidden, and bears to try for", async () => {
+  it("starts with rivals whose offers stay hidden, and cases to look into", async () => {
     const seen = await preview().source.load();
-    expect(seen.slots.filter(Boolean)).toHaveLength(4);
-    expect(seen.bears.filter(Boolean)).toHaveLength(3);
-    for (const claw of seen.slots.filter(Boolean)) expect(claw!.percent).toBeUndefined();
+    expect(seen.rail).toHaveLength(4);
+    expect(seen.waiting).toBe(4);
+    expect(seen.bears.filter((bear) => bear?.case)).toHaveLength(3);
+    for (const claw of seen.rail) expect(claw.percent).toBeUndefined();
+    for (const bear of seen.bears) if (bear) expect(bear.case!.drawers).toEqual([null, null, null, null]);
   });
 
-  it("lets a high enough claw catch, pay its own price, and see the bear through to the shelf", async () => {
+  it("answers only the drawer that was opened", async () => {
+    const { source } = preview();
+    const bear = await firstCase(source);
+    // The middle draw puts the minimum at 58, in the third drawer.
+    expect(await source.openDrawer(bear.id, 1, quiet)).toBe(false);
+    expect(await source.openDrawer(bear.id, 2, quiet)).toBe(true);
+    expect((await firstCase(source)).case!.drawers).toEqual([null, false, true, null]);
+  });
+
+  it("takes one sealed claw, and sells to the highest when the case closes", async () => {
     const { source, pass } = preview();
-    await source.setClaw(3, 90, 800n * UNIT, quiet);
+    const bear = await firstCase(source);
+    await source.enterCase(bear.id, 90, 800n * UNIT, quiet);
+    await expect(source.enterCase(bear.id, 95, 10n * UNIT, quiet)).rejects.toThrow("already in");
+    expect((await firstCase(source)).case!.myClaw).toEqual({ percent: 90, locked: 800n * UNIT });
+
+    pass(PREVIEW_CASE_MS);
     let seen = await source.load();
-    const claw = seen.slots.find((c) => c?.mine)!;
-    const bear = seen.bears.find(Boolean)!;
-    const outcome = await source.tryBear(bear.id, claw.id, quiet);
-    expect(outcome).toEqual({ kind: "caught", color: bear.color, paid: priceOf(bear.worth, 90) });
+    expect(await source.visits()).toMatchObject([{ id: bear.id, caught: true, sealed: true }]);
+    expect(seen.caught[0].paid).toBe(priceOf(bear.worth, 90));
 
     await source.patch(bear.id);
     await expect(source.collect(bear.id)).rejects.toThrow("still locked");
@@ -34,18 +52,16 @@ describe("the preview machine", () => {
     await source.collect(bear.id);
     seen = await source.load();
     expect(seen.caught[0].state).toBe("collected");
-    expect(seen.money! > 1_000n * UNIT).toBe(true);
     expect(await source.record()).toEqual([{ percent: 90, caught: true }]);
   });
 
-  it("gives one try per bear", async () => {
-    const { source } = preview();
-    await source.setClaw(3, 10, 500n * UNIT, quiet);
-    const seen = await source.load();
-    const claw = seen.slots.find((c) => c?.mine)!;
-    const bear = seen.bears.find(Boolean)!;
-    expect((await source.tryBear(bear.id, claw.id, quiet)).kind).toBe("missed");
-    await expect(source.tryBear(bear.id, claw.id, quiet)).rejects.toThrow("had your try");
+  it("gives back the money of a claw that did not catch", async () => {
+    const { source, pass } = preview();
+    const bear = await firstCase(source);
+    await source.enterCase(bear.id, 10, 500n * UNIT, quiet);
+    pass(PREVIEW_CASE_MS);
+    expect((await source.load()).money).toBe(1_000n * UNIT);
+    expect(await source.visits()).toMatchObject([{ id: bear.id, caught: false, sealed: true }]);
   });
 
   it("brings a new bear to a waiting claw, and tells of it once", async () => {
@@ -55,13 +71,18 @@ describe("the preview machine", () => {
     expect(await source.visits()).toEqual([]);
     pass(20_000);
     await source.load();
-    const [visit] = await source.visits();
-    expect([visit.lunged, visit.caught]).toEqual([true, true]);
+    expect(await source.visits()).toMatchObject([{ caught: true, sealed: false }]);
     expect(await source.visits()).toEqual([]);
   });
 
-  it("sells a player's position to the best rival claw", async () => {
-    const outcome = await preview().source.sell("edge", 40, quiet);
-    expect(outcome.kind).toBe("sold");
+  it("sells a player's position to a waiting claw that is enough, and otherwise opens a case", async () => {
+    expect((await preview().source.sell("edge", 30, quiet)).kind).toBe("sold");
+    expect((await preview().source.sell("edge", 90, quiet)).kind).toBe("case");
+  });
+
+  it("charges more for a claw once fifty have been hung", () => {
+    expect(curveFee(49)).toBe(UNIT);
+    expect(curveFee(50)).toBe(1_100_000n);
+    expect(curveFee(99)).toBe(6n * UNIT);
   });
 });

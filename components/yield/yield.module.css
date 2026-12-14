@@ -88,8 +88,18 @@
   background: #8f3226;
 }
 
-.machine {
-  position: relative;
+.refund {
+  margin: 0 8px 10px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.closed {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 60px 20px;
+  text-align: center;
 }
 
 /* ───── The yard ───── */
@@ -102,19 +112,17 @@
   /* The whole yard and its menu stay on a laptop screen. */
   max-height: max(500px, calc(100svh - 310px));
   container-type: size;
-  border: 3px solid #c9a98a;
+  border: 3px solid #c79e6a;
   border-radius: 34% 34% 28px 28px / 22% 22% 28px 28px;
-  background: #fdf6f1;
+  background: #342a47;
   box-shadow: 0 18px 50px rgb(59 85 120 / 0.18);
 }
 
-.backdrop {
+.sky {
   position: absolute;
   inset: 0;
   z-index: -2;
-  background-position: center bottom;
-  background-size: cover;
-  opacity: 0.62;
+  background: linear-gradient(#2b2340, #4a3a5e 48%, #9a6a78 78%, #e2a98e);
 }
 
 /* The painted floor the bears lounge on. */
@@ -231,6 +239,7 @@
 }
 
 .percent {
+  color: #fbf1de;
   font-weight: 800;
   font-size: max(11px, 1.45cqw);
   white-space: nowrap;
@@ -434,6 +443,11 @@
   font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tag small[data-open="true"] {
+  color: #9c3844;
 }
 
 .emptySpot {
@@ -470,41 +484,6 @@
   font-weight: 800;
   white-space: nowrap;
   translate: -50% 0;
-}
-
-/* ───── The claw going for a bear ───── */
-
-.overlay {
-  position: absolute;
-  inset: 3px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.lunge,
-.lungeBear,
-.lungeClaw {
-  position: absolute;
-}
-
-.lunge {
-  inset: 0;
-}
-
-.lungeClaw {
-  animation: lunge-miss 2.8s ease-in-out forwards;
-}
-
-.lungeBear {
-  animation: nudge 2.8s ease-in-out forwards;
-}
-
-.lunge[data-caught="true"] .lungeClaw {
-  animation-name: lunge-catch;
-}
-
-.lunge[data-caught="true"] .lungeBear {
-  animation-name: carried;
 }
 
 /* ───── The menu ───── */
@@ -826,16 +805,6 @@
 .poke {
   width: 150px;
   margin: 0 auto;
-  padding: 0;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.poke span[data-poked="true"] {
-  display: block;
-  animation: squish 0.5s ease-out;
-  transform-origin: bottom center;
 }
 
 /* A visit played back, all of it inside its own window so nothing strays over the card. */
@@ -912,15 +881,7 @@
   min-height: 440px;
   border: 3px solid #c9a98a;
   border-radius: 40px 40px 28px 28px;
-  background-position: center;
-  background-size: cover;
-}
-
-.parlor::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(rgb(255 248 241 / 0.55), rgb(255 240 228 / 0.92) 70%);
+  background: linear-gradient(#c3b5d9, #f6cfd0 55%, #fbf1de);
 }
 
 .purse {
@@ -1152,13 +1113,13 @@ li[data-piece="machine"] .place {
   padding: 4px;
 }
 
-.album td svg {
+.album td [data-bear] {
   width: 46px;
   margin: 0 auto;
 }
 
-.album td[data-found="false"] svg {
-  filter: grayscale(1) !important;
+.album td[data-found="false"] [data-bear] {
+  filter: grayscale(1);
   opacity: 0.22;
 }
 
@@ -1267,64 +1228,6 @@ li[data-piece="machine"] .place {
   }
 }
 
-@keyframes squish {
-  30% {
-    scale: 1.12 0.86;
-  }
-  60% {
-    scale: 0.93 1.08;
-  }
-}
-
-/* Down to the bear, close, and either back with it or back empty. */
-@keyframes lunge-miss {
-  35%,
-  50% {
-    translate: var(--dx) var(--dy);
-  }
-  62% {
-    translate: var(--dx) calc(var(--dy) - 24px);
-  }
-  100% {
-    translate: 0 0;
-  }
-}
-
-@keyframes lunge-catch {
-  35%,
-  50% {
-    translate: var(--dx) var(--dy);
-  }
-  100% {
-    translate: 0 -40cqh;
-  }
-}
-
-@keyframes nudge {
-  0%,
-  40%,
-  100% {
-    scale: 1;
-  }
-  48% {
-    scale: 1.06 0.92;
-  }
-  56% {
-    scale: 0.97 1.04;
-  }
-}
-
-/* The caught bear goes up with the claw, by the same distance. */
-@keyframes carried {
-  0%,
-  50% {
-    translate: 0 0;
-  }
-  100% {
-    translate: calc(var(--dx) * -1) calc((var(--dy) + 40cqh) * -1);
-  }
-}
-
 /* On a phone the glass stands tall: claws on two rails, bears below in two rows. */
 @media (max-width: 700px) {
   /* On a phone the header is kept short so the whole yard fits above the menu. */
@@ -1425,15 +1328,8 @@ li[data-piece="machine"] .place {
   .tag,
   .preview,
   .sheet[open],
-  .poke span,
   .glass[data-checking="true"] .clawButton {
     animation: none !important;
-  }
-
-  .lungeClaw,
-  .lungeBear {
-    animation-duration: 0.01s !important;
-    animation-delay: 0s !important;
   }
 
   .replayClaw,
