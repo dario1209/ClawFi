@@ -439,6 +439,14 @@ export default function DocsPage() {
           </p>
         </section>
 
+        <section className={styles.card}>
+          <h2>Accounts are coming</h2>
+          <p>
+            Today you play as a guest, with no sign-up and no wallet. When ClawFi moves to mainnet, it will have proper
+            accounts, so your bears and coins are safe and follow you to any device. Playing will stay just as easy.
+          </p>
+        </section>
+
         <section id="questions" className={styles.card}>
           <h2>Questions</h2>
           {QUESTIONS.map(([question, answer]) => (
@@ -458,15 +466,6 @@ export default function DocsPage() {
           <Link href="/faucet" className={styles.button}>
             Visit the faucet
           </Link>
-        </section>
-
-        <section className={styles.card}>
-          <h2>Accounts are coming</h2>
-          <p>
-            Today you play as a guest, with no sign-up and no wallet. When ClawFi moves to mainnet, it will have proper
-            accounts, so your bears and coins are safe and follow you to any device. We mean to keep playing just as
-            simple as it is now.
-          </p>
         </section>
 
         <footer className={styles.ready}>
