@@ -18,10 +18,13 @@ import {
   shareOf,
   type BearView,
   type CaseView,
+  type ClawRecord,
 } from "@/lib/yield/types";
-import { TEMPERS, temperOf } from "@/lib/yield/room";
+import { GADGETS, TEMPERS, temperOf, type GadgetId } from "@/lib/yield/room";
 import { Bear, Claw } from "./art";
 import { amount, timeLeft } from "./format";
+import { GadgetArt, GadgetReading } from "./gadgets";
+import { Sheet } from "./Sheets";
 import styles from "./case.module.css";
 
 type Props = {
@@ -33,6 +36,11 @@ type Props = {
   /** Every bear the player has caught, which sets their rank. */
   caught: number;
   busy: boolean;
+  /** The gadgets the player owns. */
+  kit: GadgetId[];
+  record: ClawRecord[] | null;
+  /** The notebook's pages are only read when it is opened. */
+  onNotebook: () => void;
   onBack: () => void;
   onName: (name: string) => void;
   onDrawer: (drawer: number) => void;
@@ -128,7 +136,11 @@ function Study({
   onEnter,
   onTopUp,
   onPalace,
+  kit,
+  record,
+  onNotebook,
 }: Props & { file: CaseView; open: boolean; onPalace: () => void }) {
+  const kitProps = { bear, now, kit, record, onNotebook };
   const [asked, setAsked] = useState<number | null>(null);
   const asks = questions(bear, file, now);
   const temper = TEMPERS[temperOf(bear.id)];
@@ -203,8 +215,43 @@ function Study({
         <button type="button" className={styles.door} onClick={onPalace}>
           Enter the Mind Palace
         </button>
+        <Kit {...kitProps} />
         <p className={styles.rank}>Your rank: {RANKS[rankOf(caught)].name}</p>
       </div>
+    </div>
+  );
+}
+
+/** The player's gadgets, each opening to what it reads from this bear. */
+function Kit({ bear, now, kit, record, onNotebook }: Pick<Props, "bear" | "now" | "kit" | "record" | "onNotebook">) {
+  const [using, setUsing] = useState<GadgetId | null>(null);
+  // The scales and the price-tag readings are for buying, so a seller's own bear does without the scales.
+  const gadgets = GADGETS.filter((gadget) => kit.includes(gadget.id) && !(bear.mine && gadget.id === "scales"));
+  const open = gadgets.find((gadget) => gadget.id === using);
+  return (
+    <div className={styles.kit} aria-label="Your kit">
+      {gadgets.map((gadget) => (
+        <button
+          type="button"
+          key={gadget.id}
+          onClick={() => {
+            if (gadget.id === "notebook") onNotebook();
+            setUsing(gadget.id);
+          }}
+        >
+          <span>
+            <GadgetArt id={gadget.id} />
+          </span>
+          {gadget.name}
+        </button>
+      ))}
+      {open && (
+        <Sheet title={open.name} onClose={() => setUsing(null)}>
+          <div className={styles.reading}>
+            <GadgetReading id={open.id} bear={bear} now={now} record={record} />
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

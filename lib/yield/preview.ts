@@ -251,6 +251,7 @@ export function createPreviewYield(options: PreviewOptions = {}): YieldSource {
             id: bear.id,
             color,
             worth: worthOf(bear),
+            owed: bear.debt,
             risk: bear.risk,
             arrivedAt: Math.floor(bear.arrivedAt / 1000),
             unlockAt: Math.floor((bear.arrivedAt + LOCK_MS) / 1000),

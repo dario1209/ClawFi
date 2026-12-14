@@ -309,6 +309,7 @@ export function createLiveYield(deps: LiveDeps): YieldSource {
           id: found.id,
           color: Number(found.bear.color),
           worth: found.assessed.worth as bigint,
+          owed: found.loan.debt as bigint,
           risk: Number(found.assessed.risk) as BearView["risk"],
           arrivedAt: Number(found.bear.arrivedAt),
           unlockAt: Number(found.loan.unlockAt),

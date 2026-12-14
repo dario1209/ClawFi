@@ -89,6 +89,8 @@ export type BearView = {
   id: bigint;
   color: number;
   worth: bigint;
+  /** The loan on the position. It and the worth add up to what is locked inside. */
+  owed: bigint;
   /** 0 when the position can no longer be sold. */
   risk: Risk | 0;
   /** Seconds. */
@@ -216,3 +218,6 @@ export const RANKS: readonly Rank[] = [
   { name: "Master Detective", from: 8 },
 ];
 export const rankOf = (caught: number): number => RANKS.reduce((best, rank, i) => (caught >= rank.from ? i : best), 0);
+
+/** A test loan is liquidated once what is locked is worth no more than this share of its debt, in basis points. */
+export const LIQUIDATION_BPS = 11_000;

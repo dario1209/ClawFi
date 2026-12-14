@@ -68,8 +68,9 @@ preview in the browser, with made-up rivals and fast time, that sends nothing an
 - **Fees.** ClawFi takes 4% of the position's worth out of the price of a sale, and keeps the listing, claw and drawer
   fees.
 - **After the catch.** The buyer pays off the position's debt, waits for the funds to unlock and collects them. In the
-  game that is patching a hurt bear, letting it rest and bringing it home. Cabinet, furniture, keepsakes, album and
-  ranks are for looks and never change a comparison.
+  game that is patching a hurt bear, letting it rest and bringing it home. Cabinet, case files, album and ranks only keep count
+  or look nice. The detective's gadgets only show public facts, so neither changes a comparison. Gadgets can become power-ups
+  at mainnet.
 - **Test positions.** The only position type today is our own test loan.
 
 Comparing ten claws takes about 8.1 million of the 20 million compute units a transaction may use (measured on the local
