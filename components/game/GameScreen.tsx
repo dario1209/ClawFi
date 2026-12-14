@@ -21,7 +21,7 @@ type Phase =
 const STEPS: { progress: MatchProgress; label: string }[] = [
   { progress: "placing-wager", label: "Sealing your choice" },
   { progress: "locking-in", label: "Dropping your claw" },
-  { progress: "waiting-for-opponent", label: "Finding a rival" },
+  { progress: "waiting-for-opponent", label: "Finding an opponent" },
   { progress: "working-out-result", label: "Who gets the bear?" },
 ];
 

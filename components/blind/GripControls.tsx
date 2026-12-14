@@ -1,9 +1,9 @@
 import type { BearLook } from "@/components/machine/Machine";
 import game from "@/components/game/game.module.css";
-import { amount } from "@/components/yield/format";
 import { BEAR_NAMES, BUDGET, emptySplit, evenSplit, prizeOf, setGrip, spent, type Split } from "@/lib/blind/rules";
 import type { Coin } from "@/lib/blind/types";
 import type { Slot } from "@/lib/game/rules";
+import { amount } from "./format";
 import styles from "./blind.module.css";
 
 type Props = {

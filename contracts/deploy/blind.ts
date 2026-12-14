@@ -7,12 +7,15 @@ const UNIT = 1_000_000n;
 /**
  * The Zama Protocol's mock confidential tokens on the test network, and the fixed entry in each. CLAW is added first,
  * from this repository's own deployment. Every one counts in millionths.
+ *
+ * Each entry is worth about $10, counting 1 CLAW as 1 USDC, at the prices of 2026-12-14: ZAMA $0.046, ETH $1,470. The
+ * test tokens themselves have no value, and the amounts do not follow the market.
  */
 const OTHERS: [name: string, wrapper: string, entry: bigint][] = [
-  ["ZAMA", "0xf2D628d2598aF4eAF94CB76a437Ff86CA78FfbFB", 10n * UNIT],
+  ["ZAMA", "0xf2D628d2598aF4eAF94CB76a437Ff86CA78FfbFB", 220n * UNIT],
   ["USDC", "0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639", 10n * UNIT],
   ["USDT", "0x4E7B06D78965594eB5EF5414c357ca21E1554491", 10n * UNIT],
-  ["WETH", "0x46208622DA27d91db4f0393733C8BA082ed83158", UNIT / 10n],
+  ["WETH", "0x46208622DA27d91db4f0393733C8BA082ed83158", (7n * UNIT) / 1000n],
 ];
 
 /** Blind Claw stands on its own: it can be deployed without touching Face-Off, CLAW or Yield Catcher. */

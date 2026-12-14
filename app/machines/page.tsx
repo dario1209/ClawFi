@@ -10,7 +10,7 @@ import styles from "./machines.module.css";
 export const metadata: Metadata = {
   title: "Choose a machine · ClawFi",
   description:
-    "Three claw machines in one painted world. Duel for a bear, outguess a rival, or set a claw and catch what others let go.",
+    "Three claw machines in one painted world. Duel for a bear, outguess an opponent, or set a claw and catch what others let go.",
 };
 
 const MACHINES = [

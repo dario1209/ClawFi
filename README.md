@@ -12,7 +12,7 @@ Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet,
 
 |             | Face-Off                                         | Blind Claw                                              |
 | ----------- | ------------------------------------------------ | ------------------------------------------------------- |
-| Stake       | A secret wager in CLAW, ZAMA, USDC, USDT or WETH | A fixed entry: 10 CLAW, ZAMA, USDC or USDT, or 0.1 WETH |
+| Stake       | A secret wager in CLAW, ZAMA, USDC, USDT or WETH | A fixed entry of about $10: 10 CLAW, USDC or USDT, 220 ZAMA, or 0.007 WETH |
 | You choose  | One bear, and grip against a steady hand         | How to share 100 grip between five bears                |
 | Winner      | Whoever catches the rarer bear                   | Whoever takes more bears                                |
 | Winner gets | The pot: twice the smaller wager                 | Both entries, less 5%                                   |
@@ -221,6 +221,10 @@ Blind Claw deploys on its own with `npm run deploy:blind` (`deploy:testnet` incl
 
 Yield Catcher deploys on its own with `npm run deploy:yield` (`deploy:testnet` includes it). Put the printed address in
 `NEXT_PUBLIC_CATCHER_ADDRESS`. The sponsor account keeps it supplied.
+
+## Disclaimer
+
+This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
 ## License
 

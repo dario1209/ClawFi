@@ -55,7 +55,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createLiveBlind(deps: LiveBlindDeps): BlindSource {
   const { address, machine, signer } = deps;
-  const rivalWaitMs = deps.rivalWaitMs ?? 12_000;
+  // Short: a split the computer was not asked about yet can still be answered by a player while it gets ready.
+  const rivalWaitMs = deps.rivalWaitMs ?? 2_000;
   const answerWaitMs = deps.answerWaitMs ?? 60_000;
   const patienceMs = deps.patienceMs ?? 15_000;
   const pollMs = deps.pollMs ?? 1500;
