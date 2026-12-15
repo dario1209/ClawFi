@@ -115,31 +115,55 @@ decrypt, see the result.
 
 ## Fairness
 
-- **Sealed before you meet.** A challenge holds its move from the moment it is posted. The house commits to its move
-  before knowing who will answer.
+Every machine follows the same rules: nothing is decided by anyone's word, and the contract only moves money against
+the Zama Protocol's signed decryption of values it produced itself.
+
+**All machines**
+
+- **Sealed before you meet.** A move, split or offer is encrypted when it is posted. Nobody sees it, and nobody can
+  change it after seeing what the other side did.
+- **Verified payouts.** Money moves only against a decryption signed by the Zama Protocol, checked for the exact values
+  the contract stored. Nobody, including ClawFi, can pay out a result the contract did not reach.
+- **No stuck funds.** Whatever you put in can be taken back while nobody has answered it. If a result never arrives,
+  the match is cancelled after 30 minutes and the money returns.
+
+**Face-Off**
+
 - **No peeking, no undo.** The randomness is drawn inside the answering call and stays encrypted, so nobody can see the
-  outcome in time to cancel it.
-- **Verified payouts.** Money moves only against the Zama Protocol's signed decryption of the exact values the contract
-  produced.
+  outcome in time to walk away from it.
 - **Check your own luck.** After a match each player can decrypt their own draw and recompute their grab, or publish it
-  with `discloseDraw`.
-- **No stuck funds.** An unanswered challenge can be taken back at any time. A match that is never paid out can be
-  cancelled by either side after 30 minutes, which returns both stakes.
+  with `discloseDraw`. Doing so reveals nothing of the opponent's.
+
+**Blind Claw**
+
+- **No luck to tamper with.** The result is a comparison of two encrypted splits, so there is no random draw to predict
+  or influence.
+- **Cheating the budget loses.** A split that spends more than 100 grip is replaced by no grip at all, without a branch,
+  so breaking the rule loses and reveals nothing.
+- **Only the bears are revealed.** Grip is never decrypted. Only which side took each bear becomes public.
+- **No owner.** The coins, entries, fee and timeout are fixed when the machine is deployed, and no admin can reach the
+  entries.
+
+**Yield Catcher**
+
+- **Losing offers stay secret.** Only the winning price is ever revealed. A losing percentage is never decrypted.
+- **No searching for a minimum.** Each listing is compared at most twice, and the clue drawers never narrow a minimum
+  past one range, so no one can probe for it.
+- **Locked money is safe from new rules.** The owner can only add or close position types, and a waiting claw only
+  catches types that existed when it was set.
+- **Always a way out.** An owner can take a waiting claw back at any time it is not being compared, and anyone can once
+  it has expired. A comparison that never gets its result can be released after 30 minutes, and the position goes home.
 
 ### Limits worth knowing
 
-- **Autoplay trusts the server with moves.** The account playing for you picks the moves and could pick them badly, and
-  it is also the house. The contract limits what it can wager, not how well it plays. Its stakes and totals cannot be
-  exceeded, and you can switch it off at any time.
-- **The house is run by ClawFi.** It cannot see your move, but you are trusting that it picks its own at random.
-- **Payout needs someone to ask.** Both players' browsers and the house submit the decryption. If none of them does
-  within 30 minutes, a player who lost could cancel instead.
-- **One person, two accounts.** Both duels refuse an account playing itself, but cannot tell that
-  two accounts belong to one person.
-- **Yield Catcher, flooding.** Junk claws slow every arrival, since each must be compared. The bonding curve makes a
-  flood expensive, but not on a test network, where the fee money is free.
-- **Test network only.** CLAW is free, the yield asset behind the prizes is a mock that anyone can mint, and guest
-  keys live in the browser. Nothing here holds value.
+- **The house and autoplay are run by ClawFi.** The house cannot see your move, but you are trusting that it picks its
+  own at random. Autoplay lets the server choose moves for you, within a stake and total the contract enforces, and you
+  can switch it off at any time.
+- **One person, two accounts.** Both duels refuse an account playing itself, but cannot tell that two accounts belong
+  to one person. That could pad a count, such as the bears caught that set a Yield Catcher rank, which only unlocks
+  claw looks. It cannot win a pot: in Blind Claw, playing yourself only loses the 5% fee.
+- **Test network only, for now.** CLAW is free, the yield asset behind the prizes is a mock that anyone can mint, and guest keys
+  live in the browser. Nothing here holds value.
 
 ## Contracts
 
