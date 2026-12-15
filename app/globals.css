@@ -75,6 +75,18 @@ body {
  * in the loop, so its glow goes and the bear's halo shows on hover.
  */
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  /*
+   * The loop's first frame is painted straight from CSS, so there is no flash of the still painting before the video
+   * mounts. The still stays in the page for phones and is only hidden here. Phones never fetch this frame.
+   */
+  .hero__stage {
+    background: url("/video/home-poster.webp") center / 100% 100% no-repeat;
+  }
+
+  .hero__image {
+    visibility: hidden;
+  }
+
   .hero__play {
     left: 40%;
     top: 38%;
