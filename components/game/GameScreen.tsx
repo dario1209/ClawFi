@@ -220,7 +220,7 @@ export function GameScreen({
             <p>
               {closed ??
                 (live
-                  ? "Your tokens are safe. An unfinished match is completed or refunded when you next play."
+                  ? "Your tokens are safe. An unfinished match is completed or refunded."
                   : "Nothing was lost. Give it another go.")}
             </p>
             <button type="button" className={styles.dropButton} onClick={() => setPhase({ name: "aim" })}>
