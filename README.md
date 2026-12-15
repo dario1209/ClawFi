@@ -182,12 +182,8 @@ In [`contracts/contracts`](contracts/contracts).
 | `TestLoanAdapter` | Works out a test loan's worth and risk for Yield Catcher                                                                 |
 | `mocks/`          | The test asset and vault behind the prizes, and the test loan                                                            |
 
-The Sponsored machine is an earlier game that Blind Claw replaces on the site. It still runs at `/play/sponsored`.
-
-The arena's owner can add machines and name the vault once. It has no path to player funds. The arena may move a
-player's CLAW without a separate approval. Another token needs the player to name the arena as its operator first,
-which the app does for them. Either way the arena only moves funds for a call made by that player, by the operator they set
-for their agent, or by their autoplay account within its limits.
+The arena's owner can add machines and set the prize vault once, and has no way to reach player funds. The arena only
+moves your tokens when you, your agent's operator, or your own autoplay account (within your limits) makes the call.
 
 ## The app
 
