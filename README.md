@@ -51,8 +51,8 @@ preview in the browser, with made-up rivals and fast time, that sends nothing an
 
 - **A waiting claw** is a buyer's standing offer: the most risk they accept (public), a secret percentage of a
   position's worth and secret locked money. It lasts 24 hours, and any number may wait.
-- **The bonding curve** is there to deter cheating by flooding the rail. The first 50 claws hung within 24 hours cost
-  1 test USDC each, and each one after costs 0.10 more. Taking claws out does not lower the price, and `setClaw`
+- **The bonding curve** is there to deter cheating. Flooding the rail with claws gets expensive fast. The first 50
+  claws hung within 24 hours cost 1 test USDC each, and each one after costs 0.10 more. Taking claws out does not lower the price, and `setClaw`
   takes the most the player will pay.
 - **A bear** is one position for sale with its owner's secret minimum, listed for 1% of its worth. Up to five are in
   the machine, told apart by color.
