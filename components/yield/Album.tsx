@@ -30,7 +30,7 @@ export function Album({ snapshot, record, look, onLook }: Props) {
   return (
     <div className={styles.room}>
       <section className={styles.panel}>
-        <h2>Album</h2>
+        <h2>Collection</h2>
         <p className={styles.fine}>{found} of 15 bears rescued at least once.</p>
         <table className={styles.album}>
           <thead>
