@@ -2,7 +2,7 @@
 
 /**
  * One bear's case. The study holds what anyone can see and takes the player's sealed claw. The Mind Palace holds the
- * four clue doors, each of which answers only the player who opens it.
+ * four clue portals, each of which answers only the player who opens it.
  */
 import { useState, type FormEvent } from "react";
 import {
@@ -52,12 +52,12 @@ const WEATHER = ["Not for sale any more", "Clear skies: low risk", "Cloudy: medi
 
 const range = (drawer: number) => `${DRAWERS[drawer].low}–${DRAWERS[drawer].high}`;
 
-/** What the doors opened so far say about the seller's number. */
+/** What the portals opened so far say about the seller's number. */
 function deduce(drawers: CaseView["drawers"]): string {
   const found = drawers.indexOf(true);
   if (found >= 0) return `Somewhere in ${range(found)}.`;
   const left = drawers.flatMap((answer, i) => (answer === false ? [] : [i]));
-  if (left.length === drawers.length) return "Nothing to go on yet. Try a door in the Mind Palace.";
+  if (left.length === drawers.length) return "Nothing to go on yet. Try a portal in the Mind Palace.";
   return `Somewhere in ${left.map(range).join(" or ")}.`;
 }
 
@@ -353,7 +353,7 @@ function Palace({
           );
         })}
       </ol>
-      <p className={styles.whisper}>Open a door. Only you hear what is behind it.</p>
+      <p className={styles.whisper}>Open a portal. Only you can see through it.</p>
       <button type="button" className={styles.door} onClick={onStudy}>
         Back to the study
       </button>

@@ -429,7 +429,7 @@ function Game({ source, store, owner }: { source: YieldSource; store: KeyValueSt
           onClick={() => show("cabinet")}
         />
         <DockButton
-          label="Album"
+          label="Collection"
           icon={ART.cabinet.crystal}
           current={tab === "album"}
           onClick={() => show("album")}

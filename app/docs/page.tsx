@@ -429,7 +429,7 @@ export default function DocsPage() {
             detective&apos;s kit: scales, a magnifying glass, a storm glass, a case notebook and a pocket watch. They
             help you read a case and show only what is already open to everyone, so none of them changes how a claw
             catches. When the game reaches mainnet, gadgets can become power-ups and boosters. Every bear you bring home
-            also closes a case file, and an album and ranks keep count.
+            also closes a case file, and a collection and ranks keep count.
           </p>
         </section>
 

@@ -17,7 +17,7 @@ export function HowToPlay() {
         are hung in one day, to keep cheaters out.
       </li>
       <li>
-        <strong>No claw took a bear?</strong> Its case opens for 10 minutes. Open a clue door in the Mind Palace, then
+        <strong>No claw took a bear?</strong> Its case opens for 10 minutes. Open a clue portal in the Mind Palace, then
         send one sealed claw. The highest offer that is enough wins, and nobody ever sees a losing one.
       </li>
       <li>
