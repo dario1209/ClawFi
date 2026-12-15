@@ -15,7 +15,7 @@ Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet,
 | Stake       | A secret wager in CLAW, ZAMA, USDC, USDT or WETH | A fixed entry of about $10: 10 CLAW, USDC or USDT, 220 ZAMA, or 0.007 WETH |
 | You choose  | One bear, and grip against a steady hand         | How to share 100 grip between five bears                |
 | Winner      | Whoever catches the rarer bear                   | Whoever takes more bears                                |
-| Winner gets | The pot: twice the smaller wager                 | Both entries, less 5%                                   |
+| Winner gets | The pot: twice the smaller wager                 | Both entries, minus a 5% fee                            |
 | Draw        | Both wagers return                               | Both entries return, no fee                             |
 | Luck        | Whether a grip holds                             | None                                                    |
 

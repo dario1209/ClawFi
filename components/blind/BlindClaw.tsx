@@ -376,7 +376,7 @@ function Game({ source, onPractice }: { source: BlindSource; onPractice?: () => 
             <p>
               You and your opponent each share 100 grip between the same five bears, and neither sees the other&apos;s
               split. The stronger grip takes each bear. With equal grip the bear stays. Whoever takes more bears wins
-              the pot, less ClawFi&apos;s 5%. There are no dice.
+              the pot, minus a 5% ClawFi fee.
             </p>
           </details>
         )}

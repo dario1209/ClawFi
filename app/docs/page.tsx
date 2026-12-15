@@ -55,10 +55,10 @@ const MACHINES = [
       "Pick your battles. You can’t grip them all. Share 100 points of grip between five bears in secret, and take more than your opponent.",
     facts: [
       ["You put in", "About $10: 10 CLAW, USDC or USDT, 220 ZAMA or 0.007 WETH"],
-      ["Winner gets", "Both entries, less 5% for ClawFi"],
+      ["Winner gets", "Both entries, minus a 5% ClawFi fee"],
       ["Equal grip on a bear", "It stays in the machine"],
       ["On a draw", "Both entries come back"],
-      ["Luck", "None. There are no dice, only what you and your opponent chose"],
+      ["Luck", "None. Only what you and your opponent chose"],
     ],
     play: "Play Blind Claw",
   },
@@ -368,13 +368,13 @@ export default function DocsPage() {
               <strong>The stronger grip takes each bear.</strong> With equal grip, the bear stays in the machine.
             </li>
             <li>
-              <strong>More bears wins.</strong> The winner gets both entries, less 5% for ClawFi.
+              <strong>More bears wins.</strong> The winner gets both entries, minus a 5% ClawFi fee.
             </li>
             <li>
               <strong>The same number each is a draw.</strong> Both entries come back, with no fee.
             </li>
             <li>
-              <strong>No dice and no luck.</strong> Only what you and your opponent chose.
+              <strong>No luck.</strong> Only what you and your opponent chose.
             </li>
           </ul>
           <p className={styles.tip}>
