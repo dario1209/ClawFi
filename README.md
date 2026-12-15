@@ -59,11 +59,11 @@ preview in the browser, with made-up rivals and fast time, that sends nothing an
 - **Arrival.** A new bear is compared with every waiting claw, ten to a transaction (`continueArrival`). The highest
   percentage that meets the minimum and can pay wins, a tie goes to the older claw, and the winner pays their own
   percentage.
-- **The case.** If none catches it, ten minutes open. A clue drawer (0.25% of the worth) tells only its opener whether
+- **The case.** If none catches it, ten minutes open. A clue portal (0.25% of the worth) tells only its opener whether
   the minimum is in 4-25, 26-50, 51-75 or 76-100. Each player may enter one sealed claw (0.5% of the worth, at least
   1 test USDC). `closeCase` compares them all together, in batches. With no winner the position goes home and cannot
   return for a day. Claws that did not win take their money back with `withdrawClaw`.
-- **Fees.** ClawFi takes 4% of the position's worth out of the price of a sale, and keeps the listing, claw and drawer
+- **Fees.** ClawFi takes 4% of the position's worth out of the price of a sale, and keeps the listing, claw and portal
   fees.
 - **After the catch.** The buyer pays off the position's debt, waits for the funds to unlock and collects them. In the
   game that is patching a hurt bear, letting it rest and bringing it home. Cabinet, case files, album and ranks only keep count
@@ -92,7 +92,7 @@ other. None of them has any value.
 | Autoplay amounts and style                          | The player and the account playing for them        |
 | Yield Catcher: a claw's percentage and locked money | The player who set it                              |
 | Yield Catcher: a bear's minimum                     | The player who put it up                           |
-| Yield Catcher: a clue's answer                      | The player who opened the drawer                   |
+| Yield Catcher: a clue's answer                      | The player who opened the portal                   |
 | Yield Catcher: the price paid                       | The buyer and the seller                           |
 | Blind Claw: how grip was shared                     | The player who shared it                           |
 | **Winner, and who took which bear**                 | **Everyone**                                       |
@@ -147,7 +147,7 @@ the Zama Protocol's signed decryption of values it produced itself.
 **Yield Catcher**
 
 - **Losing offers stay secret.** Only the winning price is ever revealed. A losing percentage is never decrypted.
-- **No searching for a minimum.** Each listing is compared at most twice, and the clue drawers never narrow a minimum
+- **No searching for a minimum.** Each listing is compared at most twice, and the clue portals never narrow a minimum
   past one range, so no one can probe for it.
 - **Locked money is safe from new rules.** The owner can only add or close position types, and a waiting claw only
   catches types that existed when it was set.
