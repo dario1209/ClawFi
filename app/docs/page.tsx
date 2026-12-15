@@ -92,7 +92,7 @@ const CATCHER_STEPS = [
   ["A bear arrives", "Every claw waiting is checked at once. The highest percentage that is enough catches it."],
   [
     "Or a case opens",
-    "If no claw catches it, you have ten minutes to investigate. Open clue drawers, then send one sealed claw.",
+    "If no claw catches it, you have ten minutes to investigate. Open clue portals, then send one sealed claw.",
   ],
   ["Look after it", "A caught bear arrives hurt. Patch it by paying off its loan, let it rest, then bring it home."],
 ] as const;
@@ -107,7 +107,7 @@ const CATCHER_FACTS = [
     "Why the price rises",
     "It is a bonding curve to deter cheating. Flooding the rail with claws gets expensive fast",
   ],
-  ["A clue drawer", "Costs 0.25% of the bear’s worth, and tells only you whether the seller’s minimum is in its range"],
+  ["A clue portal", "Costs 0.25% of the bear’s worth, and tells only you whether the seller’s minimum is in its range"],
   ["A claw in a case", "Costs 0.5% of the bear’s worth, or 1 test dollar if that is more. One for each player"],
   ["You pay", "Your own percentage of the bear’s worth, only if you catch it"],
   ["If you catch nothing", "Your locked money comes back to you. Fees do not"],
