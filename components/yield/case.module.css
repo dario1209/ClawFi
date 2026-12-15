@@ -437,9 +437,9 @@
   list-style: none;
 }
 
-/* With no clue ribbon above them, the portals take over its job of holding everything to the bottom of the room. */
+/* With no clue ribbon above them, keep the space it took (its height and the gap) so the portals stay where they were. */
 .orbs + .doors {
-  margin-top: auto;
+  margin-top: 52px;
 }
 
 /*
