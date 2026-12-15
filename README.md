@@ -1,23 +1,21 @@
 # ClawFi
 
-Confidential claw machines on the Zama Protocol. In a duel, two claws reach into one painted machine: each player
-secretly picks a bear, splits their strength between grip and a steady hand, and in Face-Off sets a secret wager in
-CLAW, ZAMA, USDC, USDT or WETH. In Blind Claw, they secretly share 100 grip between five bears. Nobody, not the opponent, not the server and not the chain, sees any of it. Only the
-winner and who took which bear are ever revealed. In Yield Catcher, players leave secret standing offers for positions that
-others want to sell.
+ClawFi is a Neo-GameFi arcade of confidential claw machines on the Zama Protocol. Three machines, Face-Off, Blind
+Claw and Yield Catcher, where every choice stays secret, even from the server and the chain, and only the result is
+revealed.
 
 Play it on the test network: <https://clawfi.vercel.app>. No sign-up, no wallet, nothing to install.
 
 ## The game
 
-|             | Face-Off                                         | Blind Claw                                              |
-| ----------- | ------------------------------------------------ | ------------------------------------------------------- |
-| Stake       | A secret wager in CLAW, ZAMA, USDC, USDT or WETH | A fixed entry of about $10: 10 CLAW, USDC or USDT, 220 ZAMA, or 0.007 WETH |
-| You choose  | One bear, and grip against a steady hand         | How to share 100 grip between five bears                |
-| Winner      | Whoever catches the rarer bear                   | Whoever takes more bears                                |
-| Winner gets | The pot: twice the smaller wager                 | Both entries, minus a 5% fee                            |
-| Draw        | Both wagers return                               | Both entries return, no fee                             |
-| Luck        | Whether a grip holds                             | None                                                    |
+|             | Face-Off                                         | Blind Claw                                                                 | Yield Catcher                                                                  |
+| ----------- | ------------------------------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Stake       | A secret wager in CLAW, ZAMA, USDC, USDT or WETH | A fixed entry of about $10: 10 CLAW, USDC or USDT, 220 ZAMA, or 0.007 WETH | Buyers hang a claw (from 1 test USDC) with secret locked money. Sellers pay 1% of the position's worth to list a bear |
+| You choose  | One bear, and grip against a steady hand         | How to share 100 grip between five bears                                   | Buyers: a secret percentage of the position's worth. Sellers: a secret minimum |
+| Winner      | Whoever catches the rarer bear                   | Whoever takes more bears                                                   | The highest percentage that meets the minimum and can pay                      |
+| Winner gets | The pot: twice the smaller wager                 | Both entries, minus a 5% fee                                               | The position, once its debt is paid. The seller gets the price, minus a 4% fee |
+| Draw        | Both wagers return                               | Both entries return, no fee                                                | No claw meets the minimum: the position goes home and claws take their money back |
+| Luck        | Whether a grip holds                             | None                                                                       | None. A tie goes to the older claw                                             |
 
 In Face-Off:
 
