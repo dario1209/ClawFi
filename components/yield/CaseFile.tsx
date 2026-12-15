@@ -52,12 +52,12 @@ const WEATHER = ["Not for sale any more", "Clear skies: low risk", "Cloudy: medi
 
 const range = (drawer: number) => `${DRAWERS[drawer].low}–${DRAWERS[drawer].high}`;
 
-/** What the portals opened so far say about the seller's number. */
+/** What the portals opened so far say about the seller's number. Empty until one is opened. */
 function deduce(drawers: CaseView["drawers"]): string {
   const found = drawers.indexOf(true);
   if (found >= 0) return `Somewhere in ${range(found)}.`;
   const left = drawers.flatMap((answer, i) => (answer === false ? [] : [i]));
-  if (left.length === drawers.length) return "Nothing to go on yet. Try a portal in the Mind Palace.";
+  if (left.length === drawers.length) return "";
   return `Somewhere in ${left.map(range).join(" or ")}.`;
 }
 
@@ -161,10 +161,12 @@ function Study({
             At {file.myMissed}% it missed. The number is higher, unless that claw had too little money locked.
           </li>
         )}
-        <li className={styles.deduction}>
-          <strong>Deduction</strong>
-          {bear.mine ? `You asked for at least ${bear.minimum ?? "…"}%.` : deduce(file.drawers)}
-        </li>
+        {(bear.mine || deduce(file.drawers)) && (
+          <li className={styles.deduction}>
+            <strong>Deduction</strong>
+            {bear.mine ? `You asked for at least ${bear.minimum ?? "…"}%.` : deduce(file.drawers)}
+          </li>
+        )}
       </ul>
 
       <div className={styles.witness}>
@@ -332,7 +334,9 @@ function Palace({
           </li>
         ))}
       </ul>
-      <p className={styles.ribbon}>{bear.mine ? `Your number: ${bear.minimum ?? "…"}%` : deduce(file.drawers)}</p>
+      {(bear.mine || deduce(file.drawers)) && (
+        <p className={styles.ribbon}>{bear.mine ? `Your number: ${bear.minimum ?? "…"}%` : deduce(file.drawers)}</p>
+      )}
       <ol className={styles.doors}>
         {DRAWERS.map((_, i) => {
           const answer = file.drawers[i];
