@@ -43,7 +43,6 @@ const MACHINES = [
       ["Winner gets", "The pot, which is twice the smaller wager"],
       ["If you wagered more", "Everything above your opponent’s wager comes back to you"],
       ["On a draw", "Both wagers come back"],
-      ["Your opponent", "Someone playing with the same coin as you"],
     ],
     play: "Play Face-Off",
   },
@@ -73,7 +72,6 @@ const MACHINES = [
       ["Winner gets", "The bear and what is locked inside it, once its loan is paid off and it wakes"],
       ["If you do not catch it", "Your locked money comes back. Fees do not"],
       ["If nobody offers enough", "The bear goes home, and can return after a day"],
-      ["Your opponent", "Every other claw on the same bear"],
     ],
     play: "Play Yield Catcher",
   },
@@ -107,7 +105,7 @@ const CATCHER_FACTS = [
   ],
   [
     "Why the price rises",
-    "It is a bonding curve, there to deter cheating: flooding the rail with claws gets expensive fast",
+    "It is a bonding curve to deter cheating. Flooding the rail with claws gets expensive fast",
   ],
   ["A clue drawer", "Costs 0.25% of the bear’s worth, and tells only you whether the seller’s minimum is in its range"],
   ["A claw in a case", "Costs 0.5% of the bear’s worth, or 1 test dollar if that is more. One for each player"],
@@ -139,9 +137,9 @@ const RIVALS = [
 const QUESTIONS = [
   ["Do I need to sign up?", "Not today. There is nothing to install and no form to fill in: a guest account is made for you the first time you visit. Proper accounts arrive when ClawFi moves to mainnet."],
   ["Why does a match take a moment?", "Both moves stay sealed while the result is worked out, and that takes longer than an ordinary game. The first visit is the slowest, while your claw is set up."],
-  ["What if something goes wrong?", "Your coins are safe. A match that did not finish is completed or refunded when you next play."],
+  ["What if something goes wrong?", "Your coins are safe. A match that did not finish is completed or refunded."],
   ["Can I practice for free?", "If a live match cannot be played, you are offered a practice match against the computer, with nothing at stake."],
-  ["Is any of this real money?", "No. ClawFi runs on a test network. The coins and prizes have no value."],
+  ["Is any of this real money?", "No. ClawFi runs on a testnet for now. The coins and prizes have no value."],
 ] as const;
 
 export default function DocsPage() {
@@ -172,10 +170,6 @@ export default function DocsPage() {
 
         <section id="machines" className={`${styles.card} ${styles.wide}`}>
           <h2>The machines</h2>
-          <p>
-            Face-Off and Blind Claw are duels against an opponent. Yield Catcher is one you set and come back to. Each
-            has its own guide below.
-          </p>
           <div className={styles.machines}>
             {MACHINES.map((machine) => (
               <article key={machine.id} className={styles.machine} data-machine={machine.id}>
