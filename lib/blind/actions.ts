@@ -1,5 +1,5 @@
 /** The steps of a Blind Claw match, shared by a player's browser and the server's computer player. */
-import { Contract, hexlify, type ContractRunner, type ContractTransactionResponse, type Signer } from "ethers";
+import { Contract, hexlify, ZeroHash, type ContractRunner, type ContractTransactionResponse, type Signer } from "ethers";
 import { BLIND_CLAW_ABI, WRAPPER_ABI } from "../chain/abi";
 import { plainName } from "../faucet/chain";
 import { readFresh, send } from "../match/arena";
@@ -102,6 +102,9 @@ export async function answerSplit(seat: Seat, matchId: bigint, { handles, proof 
     await send(seat.signer, () => machine.answer(matchId, handles, proof), waiting);
   } catch (error) {
     if (!(await waiting().catch(() => true))) throw new Taken();
+    // A node a block behind can still show the split as open after another answer got in, so look once more.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (!(await waiting().catch(() => true))) throw new Taken();
     throw error;
   }
 }
@@ -111,7 +114,11 @@ export async function finishMatch(seat: Seat, matchId: bigint): Promise<void> {
   const machine = contractAt(seat.machine, seat.signer);
   const resolving = async () => (await readInfo(seat.machine, seat.signer, matchId)).status === STATUS.Resolving;
   if (!(await resolving())) return;
-  const handles = await readFresh(() => machine.takenHandles(matchId));
+  // A node a block behind returns empty handles for an answered match, so they are read again until they are set.
+  const handles = await readFresh(
+    () => machine.takenHandles(matchId),
+    (found) => found.takenA !== ZeroHash && found.takenB !== ZeroHash,
+  );
   const result = await (await seat.relayer()).publicDecrypt([handles.takenA as string, handles.takenB as string]);
   try {
     await send(
